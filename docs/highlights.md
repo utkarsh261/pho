@@ -77,7 +77,7 @@ Conditions:
 | `days` | No activity for at least this many days |
 | `lines` | At least this many lines added plus deleted |
 | `ci` | Checks are `success`, `failure`, `pending` or `none` |
-| `review` | The review decision is `approved`, `changes_requested` or `review_required` |
+| `review` | The review decision is `approved`, `changes_requested` or `review_required`. On repos that don't require reviews, the latest reviews decide: any request for changes, otherwise any approval. |
 | `conflict` | `true`: a merge conflict. `false`: known to be mergeable. |
 | `draft` | `true`: a draft. `false`: ready for review. |
 | `label` | The PR has this label (any case) |

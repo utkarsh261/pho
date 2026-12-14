@@ -124,10 +124,11 @@ func (r Rule) check(pr domain.PullRequestSummary, now time.Time) ([]string, bool
 		why = append(why, ciReason(pr.CIStatus))
 	}
 	if r.Review != nil {
-		if pr.ReviewDecision != *r.Review {
+		d := reviewDecision(pr)
+		if d != *r.Review {
 			return nil, false
 		}
-		why = append(why, strings.ToLower(strings.ReplaceAll(string(pr.ReviewDecision), "_", " ")))
+		why = append(why, strings.ToLower(strings.ReplaceAll(string(d), "_", " ")))
 	}
 	if r.Conflict != nil {
 		want := "MERGEABLE"
@@ -154,6 +155,24 @@ func (r Rule) check(pr domain.PullRequestSummary, now time.Time) ([]string, bool
 		why = append(why, "labelled "+r.Label)
 	}
 	return why, true
+}
+
+// reviewDecision falls back to the latest reviews when GitHub gives no
+// decision, as it does on repos that don't require reviews.
+func reviewDecision(pr domain.PullRequestSummary) domain.ReviewDecision {
+	if pr.ReviewDecision != domain.ReviewDecisionNone {
+		return pr.ReviewDecision
+	}
+	d := domain.ReviewDecisionNone
+	for _, r := range pr.LatestReviews {
+		switch domain.ReviewDecision(r.State) {
+		case domain.ReviewDecisionChangesRequested:
+			return domain.ReviewDecisionChangesRequested
+		case domain.ReviewDecisionApproved:
+			d = domain.ReviewDecisionApproved
+		}
+	}
+	return d
 }
 
 func idleDays(pr domain.PullRequestSummary, now time.Time) (int, bool) {

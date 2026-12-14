@@ -55,6 +55,18 @@ func TestDefaults(t *testing.T) {
 		{"not ready: checks running", domain.TabMyPRs, fresh(append(ready, tu.WithCIStatus(domain.CIStatusPending))...), nil},
 		{"not ready: draft", domain.TabMyPRs, fresh(append(ready, tu.WithDraft(true))...), nil},
 		{"not ready: review required", domain.TabMyPRs, fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionReviewRequired))...), nil},
+		{
+			"ready without required reviews", domain.TabMyPRs,
+			fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone), tu.WithLatestReview("bob", "APPROVED", now))...),
+			[]string{"ready"},
+		},
+		{
+			"not ready: a reviewer still wants changes", domain.TabMyPRs,
+			fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone),
+				tu.WithLatestReview("bob", "APPROVED", now), tu.WithLatestReview("carol", "CHANGES_REQUESTED", now))...),
+			nil,
+		},
+		{"not ready: no decision, no reviews", domain.TabMyPRs, fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone))...), nil},
 		{"idle 4.9 days", domain.TabMyPRs, fresh(tu.WithUpdatedAt(days(4.9))), nil},
 		{"idle 5 days", domain.TabMyPRs, fresh(tu.WithUpdatedAt(days(5))), []string{"stale"}},
 		{"updated in the future", domain.TabMyPRs, fresh(tu.WithUpdatedAt(now.Add(time.Hour))), nil},
