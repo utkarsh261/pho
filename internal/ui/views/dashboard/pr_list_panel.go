@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	"github.com/utkarsh261/pho/internal/ui/components/stackmap"
 	"github.com/utkarsh261/pho/internal/ui/theme"
 	"github.com/utkarsh261/pho/internal/ui/timefmt"
@@ -47,6 +48,9 @@ type PRListPanelModel struct {
 
 	order  []domain.DashboardTab // nil means the built-in tabs
 	custom map[domain.DashboardTab]domain.SearchTab
+
+	rules []highlight.Rule
+	now   func() time.Time // nil means time.Now
 }
 
 func NewPRListPanelModel() *PRListPanelModel {
@@ -67,6 +71,79 @@ func (m *PRListPanelModel) SetRect(width, height int) {
 func (m *PRListPanelModel) SetTheme(th *theme.Theme) {
 	m.theme = th
 }
+
+func (m *PRListPanelModel) SetHighlights(rules []highlight.Rule) {
+	m.rules = rules
+}
+
+func (m *PRListPanelModel) clock() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+// maxBadges is how many badges a row shows before folding the rest into +N.
+const maxBadges = 2
+
+// badges renders a row's highlight badges, right-aligned on its second line.
+func (m *PRListPanelModel) badges(pr domain.PullRequestSummary) string {
+	hits := highlight.Match(m.rules, m.Active, pr, m.clock())
+	if len(hits) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, maxBadges+1)
+	for i, h := range hits {
+		if i == maxBadges {
+			parts = append(parts, m.flag(highlight.ToneMuted, fmt.Sprintf("+%d", len(hits)-maxBadges)))
+			break
+		}
+		parts = append(parts, m.flag(h.Tone, h.Badge))
+	}
+	return strings.Join(parts, strings.Repeat(" ", badgeGap))
+}
+
+func (m *PRListPanelModel) flag(tone highlight.Tone, text string) string {
+	if m.theme == nil {
+		return "[" + text + "]"
+	}
+	return FlagStyle(m.theme, tone).Render(text)
+}
+
+// FlagStyle is the theme style for a badge's tone.
+func FlagStyle(th *theme.Theme, tone highlight.Tone) lipgloss.Style {
+	switch tone {
+	case highlight.ToneSuccess:
+		return th.FlagSuccess
+	case highlight.ToneError:
+		return th.FlagError
+	case highlight.ToneMuted:
+		return th.FlagMuted
+	}
+	return th.FlagWarning
+}
+
+// withBadges cuts body so badges fit at the right edge of a width-wide line;
+// lead is the part before body that must stay whole.
+func withBadges(lead, body, badges string, width int) string {
+	if badges == "" {
+		return lead + body
+	}
+	lw, bw := lipgloss.Width(lead), lipgloss.Width(badges)
+	room := width - lw - bw - badgeGap - 1 // trailing pad
+	if room < 1 {
+		return lead + ansi.Truncate(badges, max(width-lw-1, 0), "…")
+	}
+	if lipgloss.Width(body) > room {
+		body = ansi.Truncate(body, room, "…")
+	}
+	gap := max(width-lw-lipgloss.Width(body)-bw-1, badgeGap)
+	return lead + body + strings.Repeat(" ", gap) + badges + " "
+}
+
+// badgeGap keeps badges apart from each other and from the text before them,
+// so they still read as separate when colour is off.
+const badgeGap = 2
 
 func (m *PRListPanelModel) SetTabSnapshot(tab domain.DashboardTab, prs []domain.PullRequestSummary, totalCount int, truncated bool) {
 	if m.Tabs == nil {
@@ -397,7 +474,7 @@ func (m *PRListPanelModel) renderRow(pr domain.PullRequestSummary, index int) pr
 	if pr.Author != "" {
 		sub = append(sub, pr.Author)
 	}
-	if age := timefmt.Relative(pr.UpdatedAt, time.Now()); age != "" {
+	if age := timefmt.Relative(pr.UpdatedAt, m.clock()); age != "" {
 		sub = append(sub, age)
 	}
 	subText := th.MutedTxt.Render(strings.Join(sub, " · "))
@@ -405,19 +482,20 @@ func (m *PRListPanelModel) renderRow(pr domain.PullRequestSummary, index int) pr
 	if rail.active {
 		railStyle = th.PrimaryTxt
 	}
-	var line2, sep string
+	var lead, body, sep string
 	switch {
 	case rail.stack == nil:
-		line2 = edge + "   " + subText
+		lead, body = edge+"   ", subText
 	case !rail.grouped:
 		// Its stackmates aren't in this tab: say where it sits instead.
-		line2 = edge + "   " + subText + th.FaintTxt.Render(fmt.Sprintf(" · stack %d/%d", rail.member.Layer, rail.stack.Height()))
+		lead, body = edge+"   ", subText+th.FaintTxt.Render(fmt.Sprintf(" · stack %d/%d", rail.member.Layer, rail.stack.Height()))
 	case rail.continues:
-		line2 = edge + railStyle.Render("│") + "  " + subText + th.MutedTxt.Render(rail.forkNote)
+		lead, body = edge+railStyle.Render("│")+"  ", subText+th.MutedTxt.Render(rail.forkNote)
 		sep = " " + railStyle.Render("│")
 	default:
-		line2 = edge + railStyle.Render("╰─") + " " + subText + th.MutedTxt.Render(rail.baseNote)
+		lead, body = edge+railStyle.Render("╰─")+" ", subText+th.MutedTxt.Render(rail.baseNote)
 	}
+	line2 := withBadges(lead, body, m.badges(pr), m.Width)
 
 	if selected {
 		line1 = th.FillRow(th.Highlight, m.Width, line1)
@@ -494,13 +572,14 @@ func (m *PRListPanelModel) renderRowPlain(pr domain.PullRequestSummary, index in
 	if branch == "" {
 		branch = pr.BaseRefName
 	}
+	badges := m.badges(pr)
 	if rail := m.railAt(index); rail.grouped {
 		if rail.continues {
-			return prRow{line1: line1, line2: bar + "| " + branch + rail.forkNote, sep: " |"}
+			return prRow{line1: line1, line2: withBadges(bar+"| ", branch+rail.forkNote, badges, m.Width), sep: " |"}
 		}
-		return prRow{line1: line1, line2: bar + "`-" + branch + rail.baseNote}
+		return prRow{line1: line1, line2: withBadges(bar+"`-", branch+rail.baseNote, badges, m.Width)}
 	}
-	return prRow{line1: line1, line2: strings.TrimRight(bar+" "+branch, " ")}
+	return prRow{line1: line1, line2: strings.TrimRight(withBadges(bar+" ", branch, badges, m.Width), " ")}
 }
 
 // stateGlyph renders a coloured dot for the PR's state.

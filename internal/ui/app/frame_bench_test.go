@@ -13,6 +13,7 @@ import (
 	diffmodel "github.com/utkarsh261/pho/internal/diff/model"
 	"github.com/utkarsh261/pho/internal/diff/parse"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	"github.com/utkarsh261/pho/internal/testutil"
 	"github.com/utkarsh261/pho/internal/ui/theme"
 )
@@ -37,6 +38,11 @@ func benchPRDetail(tb testing.TB, dm diffmodel.DiffModel, comments []domain.Prev
 	m := newDeepLinkTestModel(tb, 123, []domain.Repository{testutil.Repo("acme/alpha")},
 		&stubPRService{detailResult: detail, diffResult: dm})
 	m.SetTheme(theme.Default())
+	// Built-in highlights are on by default; the fixtures' old dates badge
+	// every row.
+	m.highlights = highlight.Defaults()
+	m.prList.SetHighlights(m.highlights)
+	m.preview.SetHighlights(m.highlights)
 	d := bench.NewDriver(m)
 	d.Send(tea.WindowSizeMsg{Width: 200, Height: 50})
 	for _, msg := range flattenCmd(m.Init()) {

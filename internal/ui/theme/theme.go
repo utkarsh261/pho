@@ -166,6 +166,12 @@ type Theme struct {
 	ReviewDraft    lipgloss.Style // muted
 	ReviewMuted    lipgloss.Style // muted
 
+	// ── highlight-rule badges on dashboard rows ────────────────────
+	FlagSuccess lipgloss.Style // emerald
+	FlagWarning lipgloss.Style // amber
+	FlagError   lipgloss.Style // red
+	FlagMuted   lipgloss.Style // muted
+
 	// ── diff stats ─────────────────────────────────────────────────
 	Additions lipgloss.Style // emerald
 	Deletions lipgloss.Style // red
@@ -348,6 +354,11 @@ func Build(p Palette) *Theme {
 	t.ReviewRequired = lipgloss.NewStyle().Foreground(t.Warning)
 	t.ReviewDraft = lipgloss.NewStyle().Foreground(t.Muted)
 	t.ReviewMuted = lipgloss.NewStyle().Foreground(t.Muted)
+
+	t.FlagSuccess = lipgloss.NewStyle().Foreground(t.Success)
+	t.FlagWarning = lipgloss.NewStyle().Foreground(t.Warning)
+	t.FlagError = lipgloss.NewStyle().Foreground(t.Error).Bold(true)
+	t.FlagMuted = lipgloss.NewStyle().Foreground(t.Muted)
 
 	// Diff stats.
 	t.Additions = lipgloss.NewStyle().Foreground(t.Success)

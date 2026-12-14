@@ -109,6 +109,7 @@ func normalizePullRequestSummary(repo domain.Repository, node model.PullRequestN
 		FileCount:         node.ChangedFiles,
 		Labels:            previewLabels(node.Labels),
 		LabelCount:        node.Labels.TotalCount,
+		Mergeable:         node.Mergeable,
 	}
 
 	summary.RequestedReviewers = requestedReviewers(node.ReviewRequests)

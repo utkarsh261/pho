@@ -430,6 +430,7 @@ func buildModel(l launch) *app.Model {
 		MaxDashboardPRs: l.cfg.Dashboard.MaxPRs,
 		NoStackGrouping: !l.cfg.Dashboard.GroupStacks,
 		SearchTabs:      l.cfg.Dashboard.Tabs,
+		Highlights:      l.cfg.Dashboard.Highlights,
 		DiffLimits: prdetail.DiffLimits{
 			CollapseLines:     l.cfg.Diff.CollapseLines,
 			CollapseLineWidth: l.cfg.Diff.CollapseLineWidth,

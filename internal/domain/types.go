@@ -150,7 +150,8 @@ type PullRequestSummary struct {
 	FileCount         int
 	LatestActivity    *ActivitySnippet
 	Labels            []Label
-	LabelCount        int // total labels on the PR; Labels may hold only the first page
+	LabelCount        int    // total labels on the PR; Labels may hold only the first page
+	Mergeable         string `json:",omitempty"` // MERGEABLE, CONFLICTING or UNKNOWN; empty when not fetched
 
 	// Fields used for tab classification.
 	RequestedReviewers []string // logins of directly requested reviewer users

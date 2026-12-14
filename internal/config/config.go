@@ -15,6 +15,7 @@ import (
 
 	"github.com/utkarsh261/pho/internal/customcmd"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 )
 
 // duration is a time.Duration that can be decoded from a TOML string like "5m".
@@ -51,6 +52,9 @@ type rawConfig struct {
 		MaxPRs      int      `toml:"max_prs"`
 		GroupStacks *bool    `toml:"group_stacks"`
 		Tabs        []rawTab `toml:"tabs"`
+
+		HighlightDefaults *bool          `toml:"highlight_defaults"`
+		Highlights        []rawHighlight `toml:"highlights"`
 	} `toml:"dashboard"`
 	Cache struct {
 		Dir            string   `toml:"dir"`
@@ -108,6 +112,7 @@ type Config struct {
 		MaxPRs      int  // cap on open PRs the All tab loads
 		GroupStacks bool // list stacked PRs together, top of the stack first
 		Tabs        []domain.SearchTab
+		Highlights  []highlight.Rule // built-ins merged with the user's, in priority order
 	}
 	Cache struct {
 		Dir            string
@@ -199,6 +204,7 @@ func defaults() Config {
 	cfg.Dashboard.RecentHours = 24
 	cfg.Dashboard.MaxPRs = 300
 	cfg.Dashboard.GroupStacks = true
+	cfg.Dashboard.Highlights = highlight.Defaults()
 	cfg.Cache.MaxMemoryMB = 16
 	cfg.Cache.DashboardTTL = 2 * time.Minute
 	cfg.Cache.DiscoveryTTL = 1 * time.Hour
@@ -322,6 +328,12 @@ func Load(path string) (Config, error) {
 		cfg.Updates.Check = *raw.Updates.Check
 	}
 	if cfg.Dashboard.Tabs, err = parseTabs(raw.Dashboard.Tabs); err != nil {
+		def.Cache.Dir = paths.CacheDir
+		def.Logging.File = paths.LogFile
+		return def, fmt.Errorf("config: %s: %w", resolved, err)
+	}
+	useDefaults := raw.Dashboard.HighlightDefaults == nil || *raw.Dashboard.HighlightDefaults
+	if cfg.Dashboard.Highlights, err = parseHighlights(raw.Dashboard.Highlights, useDefaults, cfg.Dashboard.Tabs); err != nil {
 		def.Cache.Dir = paths.CacheDir
 		def.Logging.File = paths.LogFile
 		return def, fmt.Errorf("config: %s: %w", resolved, err)

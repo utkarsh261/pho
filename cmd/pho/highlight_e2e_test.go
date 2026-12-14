@@ -1,0 +1,149 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/utkarsh261/pho/internal/domain"
+)
+
+// flaggedPRs makes every PR the viewer's, recent and unremarkable, then
+// gives one PR each built-in condition plus a label. Branches name the rows.
+func flaggedPRs(prs []domain.PullRequestSummary) {
+	now := time.Now()
+	for i := range prs {
+		p := &prs[i]
+		p.Author, p.IsDraft, p.Labels, p.LabelCount = "octocat", false, nil, 0
+		p.UpdatedAt = now.Add(-time.Duration(i+1) * time.Minute)
+		p.Additions, p.Deletions = 10, 2
+		p.CIStatus, p.ReviewDecision, p.Mergeable = domain.CIStatusPending, domain.ReviewDecisionReviewRequired, ""
+		switch i {
+		case 0:
+			p.Title, p.HeadRefName, p.Mergeable = "conflict change", "feature/row-a", "CONFLICTING"
+		case 1:
+			p.Title, p.HeadRefName = "ready change", "feature/row-b"
+			p.CIStatus, p.ReviewDecision, p.Mergeable = domain.CIStatusSuccess, domain.ReviewDecisionApproved, "MERGEABLE"
+		case 2:
+			p.Title, p.HeadRefName, p.Additions, p.Deletions = "big change", "feature/row-c", 1700, 200
+		case 3:
+			p.Title, p.HeadRefName = "docs change", "feature/row-d"
+			p.Labels, p.LabelCount = []domain.Label{{Name: "needs-docs", Color: "ededed"}}, 1
+		case 4:
+			p.Title, p.HeadRefName = "idle change", "feature/row-e"
+			p.UpdatedAt = now.Add(-10*24*time.Hour - time.Hour)
+		}
+	}
+}
+
+func (e *customEnv) rowBadges(from int, branch string, want, notWant []string) {
+	e.t.Helper()
+	line := e.lastLineWith(from, branch)
+	if line == "" {
+		e.t.Fatalf("no row for %s", branch)
+	}
+	for _, w := range want {
+		if !strings.Contains(line, w) {
+			e.t.Errorf("%s row %q: missing %q", branch, line, w)
+		}
+	}
+	for _, w := range notWant {
+		if strings.Contains(line, w) {
+			e.t.Errorf("%s row %q: unexpected %q", branch, line, w)
+		}
+	}
+}
+
+var builtinBadges = []string{"conflict", "ready", "idle", "lines"}
+
+func except(all []string, keep ...string) []string {
+	var out []string
+	for _, b := range all {
+		if !strings.Contains(strings.Join(keep, " "), b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func TestE2EHighlightDefaults(t *testing.T) {
+	e := startCustom(t, customSetup{editPRs: flaggedPRs})
+	e.waitText(0, "idle 10d")
+	rows := map[string][]string{
+		"feature/row-a": {"conflict"},
+		"feature/row-b": {"ready"},
+		"feature/row-c": {"1.9k lines"},
+		"feature/row-e": {"idle 10d"},
+		"feature/row-d": nil,
+	}
+	for branch, want := range rows {
+		e.rowBadges(0, branch, want, except(builtinBadges, want...))
+	}
+	// The newest PR is selected, so the preview explains its badge.
+	e.waitText(0, "⚑ conflict: merge conflict")
+
+	// All shows only the size rule.
+	e.p.Send(tea.KeyMsg{Type: tea.KeyTab})
+	from := e.mark()
+	e.press("l", "l", "l")
+	e.waitText(from, "1.9k lines")
+	quiesce(e.srv, 200*time.Millisecond, 10*time.Second)
+	e.rowBadges(from, "feature/row-c", []string{"1.9k lines"}, nil)
+	for _, branch := range []string{"feature/row-a", "feature/row-b", "feature/row-e"} {
+		e.rowBadges(from, branch, nil, builtinBadges)
+	}
+}
+
+func TestE2EHighlightConfig(t *testing.T) {
+	e := startCustom(t, customSetup{editPRs: flaggedPRs, toml: `
+[[dashboard.highlights]]
+name = "stale"
+days = 20
+
+[[dashboard.highlights]]
+name = "ready"
+enabled = false
+
+[[dashboard.highlights]]
+name = "docs"
+badge = "docs?"
+label = "needs-docs"
+tabs = ["my_prs"]
+`})
+	e.waitText(0, "docs?")
+	e.rowBadges(0, "feature/row-e", nil, []string{"idle"})
+	e.rowBadges(0, "feature/row-b", nil, []string{"ready"})
+	e.rowBadges(0, "feature/row-d", []string{"docs?"}, nil)
+	e.rowBadges(0, "feature/row-a", []string{"conflict"}, nil)
+	e.rowBadges(0, "feature/row-c", []string{"1.9k lines"}, nil)
+}
+
+func TestE2EHighlightOwnRulesOnly(t *testing.T) {
+	e := startCustom(t, customSetup{editPRs: flaggedPRs, toml: `
+[dashboard]
+highlight_defaults = false
+
+[[dashboard.tabs]]
+name = "Docs"
+query = "label:needs-docs"
+
+[[dashboard.highlights]]
+name = "docs"
+badge = "docs?"
+tone = "muted"
+label = "needs-docs"
+tabs = ["Docs"]
+`})
+	e.waitText(0, "feature/row-e")
+	for _, branch := range []string{"feature/row-a", "feature/row-b", "feature/row-c", "feature/row-e", "feature/row-d"} {
+		e.rowBadges(0, branch, nil, append(builtinBadges, "docs?"))
+	}
+
+	e.p.Send(tea.KeyMsg{Type: tea.KeyTab})
+	from := e.mark()
+	e.press("l", "l", "l", "l", "l")
+	e.waitText(from, "docs?")
+	e.rowBadges(from, "feature/row-d", []string{"docs?"}, nil)
+}

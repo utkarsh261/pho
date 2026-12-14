@@ -326,6 +326,10 @@ func prNode(p domain.PullRequestSummary) map[string]any {
 	ci := map[domain.CIStatus]string{
 		domain.CIStatusSuccess: "SUCCESS", domain.CIStatusFailure: "FAILURE", domain.CIStatusPending: "PENDING",
 	}[p.CIStatus]
+	labels := make([]any, len(p.Labels))
+	for i, l := range p.Labels {
+		labels[i] = map[string]any{"name": l.Name, "color": l.Color}
+	}
 	reqs := make([]any, len(p.RequestedReviewers))
 	for i, l := range p.RequestedReviewers {
 		reqs[i] = map[string]any{"requestedReviewer": map[string]any{"__typename": "User", "login": l}}
@@ -337,12 +341,13 @@ func prNode(p domain.PullRequestSummary) map[string]any {
 		"additions": p.Additions, "deletions": p.Deletions, "changedFiles": p.FileCount,
 		"comments":                 map[string]any{"totalCount": p.CommentCount},
 		"reviewThreads":            map[string]any{"totalCount": 0},
-		"labels":                   map[string]any{"totalCount": 0, "nodes": []any{}},
+		"labels":                   map[string]any{"totalCount": len(labels), "nodes": labels},
 		"author":                   map[string]any{"__typename": "User", "login": p.Author},
 		"assignees":                map[string]any{"nodes": []any{}},
 		"reviewRequests":           map[string]any{"nodes": reqs},
 		"latestOpinionatedReviews": map[string]any{"nodes": []any{}},
 		"reviewDecision":           review,
+		"mergeable":                p.Mergeable,
 		"repository":               map[string]any{"nameWithOwner": p.Repo},
 		"statusCheckRollup":        map[string]any{"state": ci},
 		"commits":                  map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"statusCheckRollup": map[string]any{"state": ci}}}}},

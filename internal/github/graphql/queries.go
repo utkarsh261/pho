@@ -268,6 +268,7 @@ func pullRequestSummarySelection(profile githubpkg.GitHubHostProfile) string {
 		"reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug organization { login } } } } }",
 		"latestOpinionatedReviews(first: 20) { nodes { state submittedAt author { __typename login } commit { oid } } }",
 		"reviewDecision",
+		"mergeable",
 		"repository { nameWithOwner }",
 	)
 	if profile.SupportsHeadRefOID {

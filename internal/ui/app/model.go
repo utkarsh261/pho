@@ -17,6 +17,7 @@ import (
 	achdashboard "github.com/utkarsh261/pho/internal/application/dashboard"
 	"github.com/utkarsh261/pho/internal/customcmd"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	pholog "github.com/utkarsh261/pho/internal/log"
 	"github.com/utkarsh261/pho/internal/release"
 	"github.com/utkarsh261/pho/internal/state"
@@ -61,6 +62,8 @@ type Dependencies struct {
 	NoStackGrouping bool
 	// SearchTabs are the config's custom tabs, shown after the built-ins.
 	SearchTabs []domain.SearchTab
+	// Highlights flag list rows that match a rule; nil shows no badges.
+	Highlights []highlight.Rule
 	// DefaultTab is the tab shown at startup; empty means My PRs.
 	DefaultTab domain.DashboardTab
 	// DiffLimits controls which diff files start collapsed; zero fields use
@@ -184,8 +187,9 @@ type Model struct {
 	stackPicker   stackmap.Picker
 	previewBehind bool // the cursor moved while PR detail hid the preview
 	// stacks indexes the selected repo's stacked PRs.
-	stacks    domain.StackIndex
-	openPages openPRPages
+	stacks     domain.StackIndex
+	highlights []highlight.Rule
+	openPages  openPRPages
 
 	hydratedRepos     map[string]struct{}
 	hydrationInFlight map[string]bool
@@ -278,6 +282,9 @@ func NewModel(deps Dependencies) *Model {
 	if len(deps.SearchTabs) > 0 {
 		m.prList.SetCustomTabs(deps.SearchTabs)
 	}
+	m.highlights = deps.Highlights
+	m.prList.SetHighlights(deps.Highlights)
+	m.preview.SetHighlights(deps.Highlights)
 	m.prList.Active = m.state.Dashboard.ActiveTab
 	m.syncStatus()
 	m.syncPaletteStats()
@@ -1708,6 +1715,7 @@ func (m *Model) newPreviewPanel() *dashboard.PreviewPanelModel {
 	p.SetTheme(m.theme)
 	p.SetRect(m.layout.Current.Preview, m.bodyHeight()-2)
 	p.SetStacks(m.stacks)
+	p.SetHighlights(m.highlights)
 	return p
 }
 

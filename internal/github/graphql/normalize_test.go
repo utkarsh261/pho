@@ -49,6 +49,9 @@ func TestNormalizeDashboardResponse_Fixture(t *testing.T) {
 	if got := summaries[2]; !got.IsDraft || got.ReviewDecision != domain.ReviewDecisionNone || got.CIStatus != domain.CIStatusFailure {
 		t.Fatalf("unexpected third summary: %+v", got)
 	}
+	if got := []string{summaries[0].Mergeable, summaries[1].Mergeable, summaries[2].Mergeable}; got[0] != "CONFLICTING" || got[1] != "MERGEABLE" || got[2] != "" {
+		t.Fatalf("mergeable = %q", got)
+	}
 }
 
 func TestNormalizeInvolvingResponse_Fixture(t *testing.T) {
@@ -184,6 +187,12 @@ func TestDashboardQueryShapeByHostProfile(t *testing.T) {
 	top := buildDashboardQuery(githubpkg.GitHubHostProfile{SupportsTopLevelRollup: true, SupportsHeadRefOID: true})
 	if !strings.Contains(top, "statusCheckRollup {") || strings.Contains(top, "commits(last: 1)") {
 		t.Fatalf("expected top-level rollup query, got:\n%s", top)
+	}
+
+	for _, q := range []string{top, buildInvolvingQuery(githubpkg.GitHubHostProfile{}), buildCustomTabQuery(githubpkg.GitHubHostProfile{})} {
+		if !strings.Contains(q, "\n        mergeable\n") {
+			t.Fatalf("list query doesn't select mergeable:\n%s", q)
+		}
 	}
 
 	nested := buildDashboardQuery(githubpkg.GitHubHostProfile{SupportsTopLevelRollup: false, SupportsHeadRefOID: true})

@@ -11,6 +11,7 @@
           {
             "id": "PR_kwDOABCDEF142",
             "number": 142,
+            "mergeable": "CONFLICTING",
             "title": "Fix nil pointer dereference in auth middleware",
             "state": "OPEN",
             "isDraft": false,
@@ -63,6 +64,7 @@
           {
             "id": "PR_kwDOABCDEF138",
             "number": 138,
+            "mergeable": "MERGEABLE",
             "title": "Add pagination support to repository list endpoint",
             "state": "OPEN",
             "isDraft": false,
