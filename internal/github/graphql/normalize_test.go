@@ -726,3 +726,39 @@ func TestMergeStatusQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchMergeStatusKeepsAnswersBesideAFailingPR(t *testing.T) {
+	cases := map[string]struct {
+		body    string
+		want    []int
+		wantErr bool
+	}{
+		"one PR fails": {`{"data": {"repository": {
+			"pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": [{"commit": {"oid": "a", "statusCheckRollup": null}}]}},
+			"pr2": null}},
+			"errors": [{"message": "Could not resolve to a PullRequest with the number of 2.", "path": ["repository", "pr2"]}]}`, []int{1}, true},
+		"the query fails": {`{"data": null, "errors": [{"message": "Something went wrong while executing your query. This may be the result of a timeout."}]}`, nil, true},
+		"an error outside the aliases": {`{"data": {"repository": {
+			"pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": []}}}},
+			"errors": [{"message": "rate limited", "path": ["rateLimit"]}]}`, nil, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			rt := roundTripFunc(func(r *http.Request) (*http.Response, error) { return jsonResponse(c.body), nil })
+			client := NewClient([]githubpkg.GitHubHostProfile{{Host: "example.com", GraphQLURL: "http://example.com/graphql", Token: "t"}}, &http.Client{Transport: rt}, nil)
+			repo := testRepo()
+			repo.Host = "example.com"
+			got, err := client.FetchMergeStatus(context.Background(), repo, []int{1, 2})
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			var nums []int
+			for n := range got {
+				nums = append(nums, n)
+			}
+			if !reflect.DeepEqual(nums, c.want) {
+				t.Fatalf("answered for %v, want %v", nums, c.want)
+			}
+		})
+	}
+}

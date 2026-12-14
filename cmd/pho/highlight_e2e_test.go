@@ -8,6 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/testutil/fakegh"
 )
 
 // flaggedPRs makes every PR the viewer's, recent and unremarkable, then
@@ -186,4 +187,30 @@ func TestE2EHighlightReadyWhenListMergeableUnknown(t *testing.T) {
 	}})
 	e.waitText(0, "ready")
 	e.rowBadges(0, "feature/row-b", []string{"ready"}, nil)
+}
+
+// A PR GitHub can't answer for doesn't cost the others in its batch their
+// badge, whether GitHub fails just its part of the query or all of it.
+func TestE2EHighlightReadyDespiteFailingPR(t *testing.T) {
+	for name, how := range map[string]fakegh.MergeFailure{"alone": fakegh.MergeFailsAlone, "query": fakegh.MergeFailsQuery} {
+		t.Run(name, func(t *testing.T) {
+			var poison int
+			e := startCustom(t, customSetup{
+				editPRs: func(prs []domain.PullRequestSummary) {
+					flaggedPRs(prs)
+					prs[3].CIStatus, prs[3].ReviewDecision, prs[3].Mergeable = domain.CIStatusSuccess, domain.ReviewDecisionApproved, "MERGEABLE"
+					poison = prs[3].Number
+				},
+				server: func(s *fakegh.Server) { s.FailMergeStatus(poison, how) },
+			})
+			e.waitText(0, "ready")
+			quiesce(e.srv, 200*time.Millisecond, 10*time.Second)
+			e.rowBadges(0, "feature/row-b", []string{"ready"}, nil)
+			e.rowBadges(0, "feature/row-d", nil, []string{"ready"})
+			want := map[fakegh.MergeFailure]int{fakegh.MergeFailsAlone: 1, fakegh.MergeFailsQuery: 3}[how]
+			if n := e.srv.Requests()["graphql MergeStatusQuery"]; n != want {
+				t.Errorf("merge status queries = %d, want %d", n, want)
+			}
+		})
+	}
 }

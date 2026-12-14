@@ -42,6 +42,7 @@ type customSetup struct {
 	toml     string // [[keybindings]]; OUT is replaced with the output path
 	prNumber int    // > 0 opens that PR's detail, like `pho pr N`
 	editPRs  func(prs []domain.PullRequestSummary)
+	server   func(*fakegh.Server) // before pho starts
 	noPRs    bool
 }
 
@@ -61,6 +62,9 @@ func startCustom(t *testing.T, s customSetup) *customEnv {
 		for _, r := range srv.Repos() {
 			srv.EditPRs(r.FullName, s.editPRs)
 		}
+	}
+	if s.server != nil {
+		s.server(srv)
 	}
 
 	dir := t.TempDir()

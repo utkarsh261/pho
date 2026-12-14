@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -210,21 +211,38 @@ func (c *Client) CheckMergeable(ctx context.Context, repo domain.Repository, num
 }
 
 // FetchMergeStatus fetches GitHub's merge state for a few PRs in one query.
-// PRs GitHub doesn't return are left out.
+// PRs GitHub doesn't return are left out. When only some PRs fail, it returns
+// the rest along with the error.
 func (c *Client) FetchMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
 	if len(numbers) == 0 {
 		return nil, nil
 	}
-	resp, err := queryGraphQL[model.MergeStatusData](c, ctx, repo.Host, func(_ githubpkg.GitHubHostProfile) string {
+	resp, err := queryGraphQLPartial[model.MergeStatusData](c, ctx, repo.Host, func(_ githubpkg.GitHubHostProfile) string {
 		return buildMergeStatusQuery(numbers)
 	}, map[string]any{
 		"owner": repoOwner(repo),
 		"name":  repoName(repo),
 	})
-	if err != nil {
+	var errs graphQLErrorList
+	if err != nil && !(errors.As(err, &errs) && underMergeAliases(errs)) {
 		return nil, err
 	}
-	return normalizeMergeStatus(resp.Data), nil
+	// Errors scoped to some PRs leave the others' answers good.
+	return normalizeMergeStatus(resp.Data), err
+}
+
+// underMergeAliases reports whether every error belongs to one PR's alias in
+// a merge status query.
+func underMergeAliases(errs graphQLErrorList) bool {
+	for _, e := range errs {
+		if len(e.Path) < 2 || e.Path[0] != "repository" {
+			return false
+		}
+		if alias, ok := e.Path[1].(string); !ok || !strings.HasPrefix(alias, "pr") {
+			return false
+		}
+	}
+	return len(errs) > 0
 }
 
 // ClosePullRequest closes a PR.
@@ -389,6 +407,16 @@ func (c *Client) FetchPreview(ctx context.Context, repo domain.Repository, numbe
 }
 
 func queryGraphQL[T any](c *Client, ctx context.Context, host string, build func(githubpkg.GitHubHostProfile) string, vars map[string]any) (graphQLResponse[T], error) {
+	resp, err := queryGraphQLPartial[T](c, ctx, host, build, vars)
+	if err != nil {
+		return graphQLResponse[T]{}, err
+	}
+	return resp, nil
+}
+
+// queryGraphQLPartial is queryGraphQL, except that when GitHub answers with
+// errors it also returns whatever data came with them.
+func queryGraphQLPartial[T any](c *Client, ctx context.Context, host string, build func(githubpkg.GitHubHostProfile) string, vars map[string]any) (graphQLResponse[T], error) {
 	profile := c.profileForHost(host)
 	query := build(profile)
 
@@ -424,12 +452,12 @@ func queryGraphQL[T any](c *Client, ctx context.Context, host string, build func
 			return zero, err
 		}
 		if len(resp2.Errors) > 0 {
-			return graphQLResponse[T]{}, graphQLErrorList(resp2.Errors)
+			return resp2, graphQLErrorList(resp2.Errors)
 		}
 		return resp2, nil
 	}
 
-	return graphQLResponse[T]{}, graphQLErrorList(resp.Errors)
+	return resp, graphQLErrorList(resp.Errors)
 }
 
 func doGraphQLQuery[T any](c *Client, ctx context.Context, profile githubpkg.GitHubHostProfile, query string, vars map[string]any) (graphQLResponse[T], error) {

@@ -87,6 +87,7 @@ type stubDashboardService struct {
 	// mergeStatus maps a PR number to what LoadMergeStatus answers.
 	mergeStatus      map[int]domain.MergeStatus
 	mergeStatusErr   error
+	mergeStatusFn    func(numbers []int) (map[int]domain.MergeStatus, error) // overrides the two above
 	mergeStatusCalls [][]int
 }
 
@@ -162,6 +163,9 @@ func (s *stubDashboardService) InvalidateRepo(_ context.Context, repo domain.Rep
 }
 func (s *stubDashboardService) LoadMergeStatus(_ context.Context, _ domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
 	s.mergeStatusCalls = append(s.mergeStatusCalls, numbers)
+	if s.mergeStatusFn != nil {
+		return s.mergeStatusFn(numbers)
+	}
 	if s.mergeStatusErr != nil {
 		return nil, s.mergeStatusErr
 	}

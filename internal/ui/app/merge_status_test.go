@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net"
 	"reflect"
 	"slices"
 	"strings"
@@ -35,6 +36,16 @@ type mergeEnv struct {
 
 func newMergeEnv(t *testing.T, rules []highlight.Rule, statuses map[int]domain.MergeStatus, prs ...domain.PullRequestSummary) *mergeEnv {
 	t.Helper()
+	return newMergeEnvFull(t, rules, func(d *stubDashboardService) { d.mergeStatus = statuses }, prs...)
+}
+
+func newMergeEnvWith(t *testing.T, stub func(*stubDashboardService), prs ...domain.PullRequestSummary) *mergeEnv {
+	t.Helper()
+	return newMergeEnvFull(t, highlight.Defaults(), stub, prs...)
+}
+
+func newMergeEnvFull(t *testing.T, rules []highlight.Rule, stub func(*stubDashboardService), prs ...domain.PullRequestSummary) *mergeEnv {
+	t.Helper()
 	repo := testutil.Repo("acme/alpha")
 	now := fixedNow()
 	e := &mergeEnv{repo: repo, now: &now}
@@ -45,8 +56,8 @@ func newMergeEnv(t *testing.T, rules []highlight.Rule, statuses map[int]domain.M
 	})
 	e.dash = e.m.deps.Dashboard.(*stubDashboardService)
 	e.m.mergeRetryDelay = time.Millisecond
-	e.dash.mergeStatus = statuses
-	e.send(tea.WindowSizeMsg{Width: 160, Height: 40})
+	stub(e.dash)
+	e.send(tea.WindowSizeMsg{Width: 160, Height: 70})
 	e.send(cmdsReposDiscovered([]domain.Repository{repo}))
 	e.send(cmdsDashboardLoaded(repo.FullName, snap, false, nil))
 	return e
@@ -270,5 +281,139 @@ func TestMergeStatusBatchCap(t *testing.T) {
 	batches := (len(prs) + mergeStatusBatch - 1) / mergeStatusBatch
 	if len(e.dash.mergeStatusCalls) != batches || len(slices.Compact(asked)) != len(prs) || len(asked) != len(prs) {
 		t.Fatalf("batches = %v, want all %d PRs once, in %d", e.dash.mergeStatusCalls, len(prs), batches)
+	}
+}
+
+// poisoned answers CLEAN for every PR, but fails any request that asks
+// about bad, the way a query GitHub times out on does.
+func poisoned(bad int, err error) func([]int) (map[int]domain.MergeStatus, error) {
+	return func(numbers []int) (map[int]domain.MergeStatus, error) {
+		if slices.Contains(numbers, bad) {
+			return nil, err
+		}
+		out := map[int]domain.MergeStatus{}
+		for _, n := range numbers {
+			out[n] = domain.MergeStatus{State: "CLEAN", HeadOID: fmt.Sprintf("head%d", n)}
+		}
+		return out, nil
+	}
+}
+
+func readyRows(e *mergeEnv, n int) (ready []int) {
+	for i := 1; i <= n; i++ {
+		if strings.Contains(e.row(i), "ready") {
+			ready = append(ready, i)
+		}
+	}
+	return ready
+}
+
+func TestMergeStatusFailingPRIsIsolated(t *testing.T) {
+	var prs []domain.PullRequestSummary
+	for n := 1; n <= 12; n++ {
+		prs = append(prs, readyish("acme/alpha", n))
+	}
+	e := newMergeEnvWith(t, func(d *stubDashboardService) {
+		d.mergeStatusFn = poisoned(3, errors.New("graphql query failed: timeout"))
+	}, prs...)
+
+	var want []int
+	for n := 1; n <= 12; n++ {
+		if n != 3 {
+			want = append(want, n)
+		}
+	}
+	if got := readyRows(e, 12); !reflect.DeepEqual(got, want) {
+		t.Fatalf("ready rows = %v, want all but 3; calls %v", got, e.dash.mergeStatusCalls)
+	}
+	// Halving finds it: well under one request per PR.
+	if n := len(e.dash.mergeStatusCalls); n > 9 {
+		t.Errorf("%d requests to find one bad PR: %v", n, e.dash.mergeStatusCalls)
+	}
+
+	// Next time round it's asked about on its own, and breaks nothing.
+	before := len(e.dash.mergeStatusCalls)
+	*e.now = e.now.Add(mergeStatusTTL + time.Second)
+	e.m.markMergeStatusStale()
+	e.send(mergeStatusRetry{})
+	later := e.dash.mergeStatusCalls[before:]
+	for _, batch := range later {
+		if slices.Contains(batch, 3) && len(batch) > 1 {
+			t.Errorf("the bad PR shared a batch again: %v", later)
+		}
+	}
+	if len(later) != 3 { // [3], then 10, then 1
+		t.Errorf("requests after the TTL = %v", later)
+	}
+	if got := readyRows(e, 12); !reflect.DeepEqual(got, want) {
+		t.Errorf("ready rows after the TTL = %v", got)
+	}
+
+	// Once it answers, it rejoins the batches.
+	e.dash.mergeStatusFn = poisoned(-1, nil)
+	*e.now = e.now.Add(mergeStatusTTL + time.Second)
+	e.m.markMergeStatusStale()
+	e.send(mergeStatusRetry{})
+	*e.now = e.now.Add(mergeStatusTTL + time.Second)
+	before = len(e.dash.mergeStatusCalls)
+	e.m.markMergeStatusStale()
+	e.send(mergeStatusRetry{})
+	if got := e.dash.mergeStatusCalls[before:]; len(got) != 2 || len(got[0]) != mergeStatusBatch {
+		t.Errorf("batches once it answers = %v", got)
+	}
+	if got := readyRows(e, 12); len(got) != 12 {
+		t.Errorf("ready rows once it answers = %v", got)
+	}
+}
+
+func TestMergeStatusPartialAnswer(t *testing.T) {
+	e := newMergeEnvWith(t, func(d *stubDashboardService) {
+		d.mergeStatusFn = func(numbers []int) (map[int]domain.MergeStatus, error) {
+			out, _ := poisoned(-1, nil)(numbers)
+			delete(out, 2)
+			return out, errors.New("graphql query failed: could not resolve #2")
+		}
+	}, readyish("acme/alpha", 1), readyish("acme/alpha", 2), readyish("acme/alpha", 3))
+	if got := readyRows(e, 3); !reflect.DeepEqual(got, []int{1, 3}) {
+		t.Errorf("ready rows = %v, want [1 3]", got)
+	}
+	if n := len(e.dash.mergeStatusCalls); n != 1 {
+		t.Errorf("split a batch that mostly answered: %v", e.dash.mergeStatusCalls)
+	}
+}
+
+func TestMergeStatusNetworkErrorNotSplit(t *testing.T) {
+	netErr := &net.OpError{Op: "dial", Err: errors.New("connection refused")}
+	e := newMergeEnvWith(t, func(d *stubDashboardService) { d.mergeStatusFn = poisoned(1, netErr) },
+		readyish("acme/alpha", 1), readyish("acme/alpha", 2))
+	if n := len(e.dash.mergeStatusCalls); n != 1 {
+		t.Errorf("split on a network error: %v", e.dash.mergeStatusCalls)
+	}
+}
+
+// A failure that hits every request, like a rate limit, isn't chased down
+// to single PRs: that would only multiply the requests.
+func TestMergeStatusFailingEverywhereGivesUp(t *testing.T) {
+	var prs []domain.PullRequestSummary
+	for n := 1; n <= 12; n++ {
+		prs = append(prs, readyish("acme/alpha", n))
+	}
+	fail := func([]int) (map[int]domain.MergeStatus, error) {
+		return nil, errors.New("graphql query failed: API rate limit exceeded")
+	}
+	e := newMergeEnvWith(t, func(d *stubDashboardService) { d.mergeStatusFn = fail }, prs...)
+	// Each batch, then its two halves.
+	if n := len(e.dash.mergeStatusCalls); n != 6 {
+		t.Fatalf("requests = %v, want 6", e.dash.mergeStatusCalls)
+	}
+	*e.now = e.now.Add(mergeStatusTTL + time.Second)
+	before := len(e.dash.mergeStatusCalls)
+	e.m.markMergeStatusStale()
+	e.send(mergeStatusRetry{})
+	if got := e.dash.mergeStatusCalls[before:]; len(got) == 0 || len(got[0]) != mergeStatusBatch {
+		t.Errorf("PRs were singled out after a failure that hit them all: %v", got)
+	}
+	if got := readyRows(e, 12); len(got) != 0 {
+		t.Errorf("ready rows = %v", got)
 	}
 }
