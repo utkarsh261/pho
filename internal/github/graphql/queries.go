@@ -107,6 +107,18 @@ func buildUpdatePullRequestMutation() string {
 }`
 }
 
+// buildMergeStatusQuery asks for several PRs' merge state at once, aliased
+// pr<number>. The last two commits tell checks that haven't started from none.
+func buildMergeStatusQuery(numbers []int) string {
+	var b strings.Builder
+	b.WriteString("query MergeStatusQuery($owner: String!, $name: String!) {\n  repository(owner: $owner, name: $name) {\n")
+	for _, n := range numbers {
+		fmt.Fprintf(&b, "    pr%d: pullRequest(number: %d) { number mergeable mergeStateStatus commits(last: 2) { nodes { commit { oid statusCheckRollup { state } } } } }\n", n, n)
+	}
+	b.WriteString("  }\n}")
+	return b.String()
+}
+
 func buildCheckMergeableQuery() string {
 	return `query CheckMergeable($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {

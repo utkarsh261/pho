@@ -9,11 +9,13 @@ These are on unless you turn them off. When a PR matches several, they show in t
 | Name | Badge | Matches | Tabs |
 |------|-------|---------|------|
 | `conflict` | `conflict` | GitHub reports a merge conflict | My PRs |
-| `ready` | `ready` | Approved, checks passing (or none), not a draft, and mergeable | My PRs |
+| `ready` | `ready` | Approved, checks passing (or none), not a draft, and GitHub would merge it now | My PRs |
 | `stale` | `idle 6d` | No activity for 5 days or more | My PRs |
 | `large` | `1.2k lines` | 1000 or more lines added plus deleted | Every tab |
 
-"Activity" is anything that bumps a PR's updated time on GitHub: commits, comments, reviews, label changes. GitHub works out mergeability in the background, so `conflict` and `ready` can take a refresh or two to show on a newly pushed PR, and on PRs pho had cached before you upgraded.
+"Activity" is anything that bumps a PR's updated time on GitHub: commits, comments, reviews, label changes. `ready` follows GitHub's merge button: a PR blocked by branch protection, or that must be updated from its base first, isn't ready. A PR whose checks haven't started yet isn't ready either. pho asks GitHub for this separately, only for PRs that meet the rule's other conditions, so the badge can appear a moment after the list.
+
+GitHub works out mergeability in the background, so the list can't always say whether a PR conflicts. `ready` settles it when it asks for the merge state; `conflict` can take a refresh or two to show on a newly pushed PR, or on one nobody has opened lately.
 
 ## Tuning them
 
@@ -81,5 +83,6 @@ Conditions:
 | `conflict` | `true`: a merge conflict. `false`: known to be mergeable. |
 | `draft` | `true`: a draft. `false`: ready for review. |
 | `label` | The PR has this label (any case) |
+| `merge_state` | GitHub would merge it now (`clean`), or it's `blocked` by branch protection, `behind` its base, or `unstable` (some checks not passing). pho fetches this only for PRs that meet the rule's other conditions. |
 
 Closed and merged PRs never get badges.

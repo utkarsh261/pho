@@ -607,3 +607,20 @@ func normalizeCommitsResponse(resp model.CommitsData) []domain.Commit {
 	}
 	return out
 }
+
+func normalizeMergeStatus(data model.MergeStatusData) map[int]domain.MergeStatus {
+	out := make(map[int]domain.MergeStatus, len(data.Repository))
+	for _, node := range data.Repository {
+		if node == nil || node.Number == 0 {
+			continue
+		}
+		st := domain.MergeStatus{State: node.MergeStateStatus, Mergeable: node.Mergeable}
+		if commits := node.Commits.Nodes; len(commits) > 0 {
+			head := commits[len(commits)-1].Commit
+			st.HeadOID = head.Oid
+			st.ChecksPending = head.StatusCheckRollup == nil && len(commits) > 1 && commits[0].Commit.StatusCheckRollup != nil
+		}
+		out[node.Number] = st
+	}
+	return out
+}

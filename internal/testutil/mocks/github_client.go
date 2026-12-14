@@ -30,6 +30,7 @@ type MockGitHubClient struct {
 	FetchAllPRsFn              func(ctx context.Context, repo domain.Repository, cursor string) ([]domain.PullRequestSummary, bool, string, error)
 	MergePullRequestFn         func(ctx context.Context, host, pullRequestID, expectedHeadOid, mergeMethod string) error
 	CheckMergeableFn           func(ctx context.Context, repo domain.Repository, number int) (domain.MergeableState, error)
+	FetchMergeStatusFn         func(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error)
 	ClosePullRequestFn         func(ctx context.Context, host, pullRequestID string) error
 	ReopenPullRequestFn        func(ctx context.Context, host, pullRequestID string) error
 	UpdatePullRequestFn        func(ctx context.Context, host, pullRequestID, title, body string) error
@@ -46,6 +47,7 @@ type MockGitHubClient struct {
 	SubmitReviewWithCommentsCalls int
 	MergePullRequestCalls         int
 	CheckMergeableCalls           int
+	FetchMergeStatusCalls         int
 	ClosePullRequestCalls         int
 	ReopenPullRequestCalls        int
 	ResolveReviewThreadCalls      int
@@ -171,6 +173,14 @@ func (m *MockGitHubClient) CheckMergeable(ctx context.Context, repo domain.Repos
 	}
 	m.CheckMergeableCalls++
 	return m.CheckMergeableFn(ctx, repo, number)
+}
+
+func (m *MockGitHubClient) FetchMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
+	if m.FetchMergeStatusFn == nil {
+		panic("MockGitHubClient.FetchMergeStatus called but FetchMergeStatusFn is nil")
+	}
+	m.FetchMergeStatusCalls++
+	return m.FetchMergeStatusFn(ctx, repo, numbers)
 }
 
 func (m *MockGitHubClient) ClosePullRequest(ctx context.Context, host, pullRequestID string) error {

@@ -31,6 +31,7 @@ type DashboardService interface {
 	LoadOpenPRsPage(ctx context.Context, repo domain.Repository, cursor string) ([]domain.PullRequestSummary, bool, string, error)
 	InvalidateRepo(ctx context.Context, repo domain.Repository) error
 	InvalidatePR(ctx context.Context, repo domain.Repository, number int) error
+	LoadMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error)
 }
 
 type SearchService interface {
@@ -212,6 +213,15 @@ type ThreadUnresolvedMsg struct {
 
 type ThreadResolveFailed struct {
 	ThreadID string
+	Err      error
+}
+
+// MergeStatusLoaded carries merge states for the PRs asked for; Numbers lists
+// them all, including any GitHub left out.
+type MergeStatusLoaded struct {
+	Repo     string
+	Numbers  []int
+	Statuses map[int]domain.MergeStatus
 	Err      error
 }
 
@@ -527,6 +537,13 @@ func LoadRangeDiffCmd(svc PRService, repo domain.Repository, number int, fromSHA
 			Range:   rd,
 			Err:     err,
 		}
+	}
+}
+
+func LoadMergeStatusCmd(svc DashboardService, repo domain.Repository, numbers []int) tea.Cmd {
+	return func() tea.Msg {
+		st, err := svc.LoadMergeStatus(context.Background(), repo, numbers)
+		return MergeStatusLoaded{Repo: repoKey(repo), Numbers: numbers, Statuses: st, Err: err}
 	}
 }
 

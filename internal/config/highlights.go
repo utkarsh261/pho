@@ -22,6 +22,7 @@ type rawHighlight struct {
 	Conflict *bool    `toml:"conflict"`
 	Draft    *bool    `toml:"draft"`
 	Label    *string  `toml:"label"`
+	Merge    *string  `toml:"merge_state"`
 }
 
 var ciValues = map[string][]domain.CIStatus{
@@ -29,6 +30,13 @@ var ciValues = map[string][]domain.CIStatus{
 	"failure": {domain.CIStatusFailure},
 	"pending": {domain.CIStatusPending},
 	"none":    {domain.CIStatusNone},
+}
+
+var mergeValues = map[string][]string{
+	"clean":    highlight.MergeClean,
+	"blocked":  {"BLOCKED"},
+	"behind":   {"BEHIND"},
+	"unstable": {"UNSTABLE"},
 }
 
 var reviewValues = map[string]domain.ReviewDecision{
@@ -93,7 +101,7 @@ func parseHighlights(raw []rawHighlight, useDefaults bool, tabs []domain.SearchT
 		case strings.TrimSpace(rule.Badge) == "":
 			return nil, fail("badge is required")
 		case !rule.HasCondition():
-			return nil, fail("set at least one condition (days, lines, ci, review, conflict, draft, label)")
+			return nil, fail("set at least one condition (days, lines, ci, review, conflict, draft, label, merge_state)")
 		}
 		rules = append(rules, rule)
 	}
@@ -159,6 +167,13 @@ func apply(rule *highlight.Rule, r rawHighlight, tabs []domain.SearchTab) error 
 	}
 	if r.Label != nil {
 		rule.Label = strings.TrimSpace(*r.Label)
+	}
+	if r.Merge != nil {
+		v, ok := mergeValues[strings.ToLower(strings.TrimSpace(*r.Merge))]
+		if !ok {
+			return fmt.Errorf("merge_state %q: use clean, blocked, behind or unstable", *r.Merge)
+		}
+		rule.Merge = v
 	}
 	return nil
 }

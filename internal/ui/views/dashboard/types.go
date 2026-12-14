@@ -62,6 +62,11 @@ func builtinTabLabel(tab domain.DashboardTab) string {
 	}
 }
 
+// TabOrder lists the tabs in the order the tab bar shows them.
+func (m *PRListPanelModel) TabOrder() []domain.DashboardTab {
+	return m.tabOrder()
+}
+
 func (m *PRListPanelModel) tabOrder() []domain.DashboardTab {
 	if m.order == nil {
 		return domain.BuiltinTabs

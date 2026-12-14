@@ -83,6 +83,11 @@ type stubDashboardService struct {
 	// searchTabs maps repo full name then tab id to the PRs the tab finds.
 	searchTabs   map[string]map[domain.DashboardTab][]domain.PullRequestSummary
 	searchTabErr error
+
+	// mergeStatus maps a PR number to what LoadMergeStatus answers.
+	mergeStatus      map[int]domain.MergeStatus
+	mergeStatusErr   error
+	mergeStatusCalls [][]int
 }
 
 type stubOpenPage struct {
@@ -155,6 +160,20 @@ func (s *stubDashboardService) InvalidateRepo(_ context.Context, repo domain.Rep
 	s.invalidateRepoCalls = append(s.invalidateRepoCalls, repo)
 	return nil
 }
+func (s *stubDashboardService) LoadMergeStatus(_ context.Context, _ domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
+	s.mergeStatusCalls = append(s.mergeStatusCalls, numbers)
+	if s.mergeStatusErr != nil {
+		return nil, s.mergeStatusErr
+	}
+	out := map[int]domain.MergeStatus{}
+	for _, n := range numbers {
+		if st, ok := s.mergeStatus[n]; ok {
+			out[n] = st
+		}
+	}
+	return out, nil
+}
+
 func (s *stubDashboardService) InvalidatePR(_ context.Context, repo domain.Repository, number int) error {
 	s.invalidatePRCalls = append(s.invalidatePRCalls, fmt.Sprintf("%s#%d", repo.FullName, number))
 	return nil

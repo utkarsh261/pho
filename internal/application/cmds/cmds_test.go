@@ -509,6 +509,10 @@ func (s *dashboardService) InvalidatePR(_ context.Context, _ domain.Repository, 
 	return nil
 }
 
+func (s *dashboardService) LoadMergeStatus(_ context.Context, _ domain.Repository, _ []int) (map[int]domain.MergeStatus, error) {
+	return nil, nil
+}
+
 type searchService struct {
 	buildPRIndexFn   func(domain.Repository, domain.DashboardSnapshot) error
 	buildRepoIndexFn func([]domain.Repository) error

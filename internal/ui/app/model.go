@@ -189,7 +189,15 @@ type Model struct {
 	// stacks indexes the selected repo's stacked PRs.
 	stacks     domain.StackIndex
 	highlights []highlight.Rule
-	openPages  openPRPages
+	// Merge status for PRs a highlight rule needs it for, by MergeStatusKey;
+	// the panels share this map.
+	mergeStatus     map[string]domain.MergeStatus
+	mergeInFlight   map[string]bool
+	mergeRetries    map[string]int
+	mergeAsked      map[string]mergeAsk
+	mergeStale      bool // tab lists changed since the last look
+	mergeRetryDelay time.Duration
+	openPages       openPRPages
 
 	hydratedRepos     map[string]struct{}
 	hydrationInFlight map[string]bool
@@ -283,8 +291,15 @@ func NewModel(deps Dependencies) *Model {
 		m.prList.SetCustomTabs(deps.SearchTabs)
 	}
 	m.highlights = deps.Highlights
+	m.mergeStatus = map[string]domain.MergeStatus{}
+	m.mergeInFlight = map[string]bool{}
+	m.mergeRetries = map[string]int{}
+	m.mergeAsked = map[string]mergeAsk{}
+	m.mergeRetryDelay = mergeStatusRetryDelay
 	m.prList.SetHighlights(deps.Highlights)
+	m.prList.SetMergeStatus(m.mergeStatus)
 	m.preview.SetHighlights(deps.Highlights)
+	m.preview.SetMergeStatus(m.mergeStatus)
 	m.prList.Active = m.state.Dashboard.ActiveTab
 	m.syncStatus()
 	m.syncPaletteStats()
@@ -354,7 +369,20 @@ func (m *Model) Init() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if mc := m.requestMergeStatus(); mc != nil {
+		cmd = tea.Batch(cmd, mc)
+	}
+	return next, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case cmds.MergeStatusLoaded:
+		return m, m.handleMergeStatusLoaded(msg)
+	case mergeStatusRetry:
+		m.markMergeStatusStale()
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.applyWindowSize(msg)
 		// Also forward window size to active detail view.
@@ -1716,6 +1744,7 @@ func (m *Model) newPreviewPanel() *dashboard.PreviewPanelModel {
 	p.SetRect(m.layout.Current.Preview, m.bodyHeight()-2)
 	p.SetStacks(m.stacks)
 	p.SetHighlights(m.highlights)
+	p.SetMergeStatus(m.mergeStatus)
 	return p
 }
 
@@ -1828,6 +1857,7 @@ func (m *Model) rebuildDashboardTabs() {
 
 	m.prList.Active = m.state.Dashboard.ActiveTab
 	m.restoreSelection(prev, hadPrev)
+	m.markMergeStatusStale()
 }
 
 func (m *Model) recentTabPRs() ([]domain.PullRequestSummary, time.Time) {

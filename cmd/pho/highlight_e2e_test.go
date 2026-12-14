@@ -71,6 +71,7 @@ func except(all []string, keep ...string) []string {
 func TestE2EHighlightDefaults(t *testing.T) {
 	e := startCustom(t, customSetup{editPRs: flaggedPRs})
 	e.waitText(0, "idle 10d")
+	e.waitText(0, "ready")
 	rows := map[string][]string{
 		"feature/row-a": {"conflict"},
 		"feature/row-b": {"ready"},
@@ -146,4 +147,43 @@ tabs = ["Docs"]
 	e.press("l", "l", "l", "l", "l")
 	e.waitText(from, "docs?")
 	e.rowBadges(from, "feature/row-d", []string{"docs?"}, nil)
+}
+
+// GitHub's merge state decides ready: a blocked PR or one whose checks
+// haven't started isn't, though it's approved, green and mergeable.
+func TestE2EHighlightReadyFollowsMergeState(t *testing.T) {
+	for name, status := range map[string]*domain.MergeStatus{
+		"blocked":         {State: "BLOCKED"},
+		"behind":          {State: "BEHIND"},
+		"checks to start": {State: "CLEAN", ChecksPending: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := startCustom(t, customSetup{editPRs: func(prs []domain.PullRequestSummary) {
+				flaggedPRs(prs)
+				if status.ChecksPending {
+					prs[1].CIStatus = domain.CIStatusNone
+				}
+				prs[1].MergeStatus = status
+			}})
+			e.waitText(0, "idle 10d")
+			quiesce(e.srv, 200*time.Millisecond, 10*time.Second)
+			if n := e.srv.Requests()["graphql MergeStatusQuery"]; n != 1 {
+				t.Fatalf("merge status queries = %d, want 1: %s", n, e.srv.Summary())
+			}
+			e.rowBadges(0, "feature/row-b", nil, []string{"ready"})
+			e.rowBadges(0, "feature/row-a", []string{"conflict"}, nil)
+		})
+	}
+}
+
+// GitHub works out mergeability lazily, so the list can say UNKNOWN; the
+// merge status settles it.
+func TestE2EHighlightReadyWhenListMergeableUnknown(t *testing.T) {
+	e := startCustom(t, customSetup{editPRs: func(prs []domain.PullRequestSummary) {
+		flaggedPRs(prs)
+		prs[1].Mergeable = "UNKNOWN"
+		prs[1].MergeStatus = &domain.MergeStatus{State: "CLEAN", Mergeable: "MERGEABLE"}
+	}})
+	e.waitText(0, "ready")
+	e.rowBadges(0, "feature/row-b", []string{"ready"}, nil)
 }

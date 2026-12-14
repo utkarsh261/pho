@@ -275,6 +275,8 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		}}
 	case "PreviewQuery":
 		data = s.previewFor(str("owner")+"/"+str("name"), int(num(req.Variables["number"])))
+	case "MergeStatusQuery":
+		data = s.mergeStatus(str("owner")+"/"+str("name"), req.Query)
 	case "CommitsQuery":
 		data = map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
 			"commits": map[string]any{"nodes": []any{}},
@@ -283,6 +285,51 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		data = map[string]any{}
 	}
 	writeJSON(w, map[string]any{"data": data})
+}
+
+var mergeAlias = regexp.MustCompile(`pr(\d+): pullRequest\(number: (\d+)\)`)
+
+// mergeStatus answers from each PR's MergeStatus, which tests set through
+// EditPRs; a PR without one is CLEAN. The commits mirror the PR's CI, with
+// ChecksPending giving the head no checks and the commit before it some.
+func (s *Server) mergeStatus(repo, query string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]any{}
+	for _, m := range mergeAlias.FindAllStringSubmatch(query, -1) {
+		n, _ := strconv.Atoi(m[2])
+		for _, p := range s.prs[repo] {
+			if p.Number != n {
+				continue
+			}
+			state, pending, mergeable := "CLEAN", false, "MERGEABLE"
+			if p.MergeStatus != nil {
+				state, pending = p.MergeStatus.State, p.MergeStatus.ChecksPending
+				if p.MergeStatus.Mergeable != "" {
+					mergeable = p.MergeStatus.Mergeable
+				}
+			}
+			rollup := func(ci domain.CIStatus) any {
+				if ci == domain.CIStatusNone {
+					return nil
+				}
+				return map[string]any{"state": string(ci)}
+			}
+			head := rollup(p.CIStatus)
+			prev := rollup(p.CIStatus)
+			if pending {
+				head, prev = nil, map[string]any{"state": "SUCCESS"}
+			}
+			out["pr"+m[1]] = map[string]any{
+				"number": n, "mergeable": mergeable, "mergeStateStatus": state,
+				"commits": map[string]any{"nodes": []any{
+					map[string]any{"commit": map[string]any{"oid": "prev", "statusCheckRollup": prev}},
+					map[string]any{"commit": map[string]any{"oid": p.HeadRefOID, "statusCheckRollup": head}},
+				}},
+			}
+		}
+	}
+	return map[string]any{"repository": out}
 }
 
 func num(v any) float64 {

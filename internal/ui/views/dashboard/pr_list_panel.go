@@ -50,7 +50,8 @@ type PRListPanelModel struct {
 	custom map[domain.DashboardTab]domain.SearchTab
 
 	rules []highlight.Rule
-	now   func() time.Time // nil means time.Now
+	merge map[string]domain.MergeStatus // by domain.MergeStatusKey
+	now   func() time.Time              // nil means time.Now
 }
 
 func NewPRListPanelModel() *PRListPanelModel {
@@ -76,6 +77,18 @@ func (m *PRListPanelModel) SetHighlights(rules []highlight.Rule) {
 	m.rules = rules
 }
 
+func (m *PRListPanelModel) SetMergeStatus(st map[string]domain.MergeStatus) {
+	m.merge = st
+}
+
+// withMergeStatus attaches pr's fetched merge status, which list data lacks.
+func withMergeStatus(pr domain.PullRequestSummary, st map[string]domain.MergeStatus) domain.PullRequestSummary {
+	if ms, ok := st[domain.MergeStatusKey(pr.Repo, pr.Number)]; ok {
+		pr.MergeStatus = &ms
+	}
+	return pr
+}
+
 func (m *PRListPanelModel) clock() time.Time {
 	if m.now != nil {
 		return m.now()
@@ -88,7 +101,7 @@ const maxBadges = 2
 
 // badges renders a row's highlight badges, right-aligned on its second line.
 func (m *PRListPanelModel) badges(pr domain.PullRequestSummary) string {
-	hits := highlight.Match(m.rules, m.Active, pr, m.clock())
+	hits := highlight.Match(m.rules, m.Active, withMergeStatus(pr, m.merge), m.clock())
 	if len(hits) == 0 {
 		return ""
 	}

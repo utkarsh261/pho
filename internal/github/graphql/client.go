@@ -209,6 +209,24 @@ func (c *Client) CheckMergeable(ctx context.Context, repo domain.Repository, num
 	}, nil
 }
 
+// FetchMergeStatus fetches GitHub's merge state for a few PRs in one query.
+// PRs GitHub doesn't return are left out.
+func (c *Client) FetchMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
+	if len(numbers) == 0 {
+		return nil, nil
+	}
+	resp, err := queryGraphQL[model.MergeStatusData](c, ctx, repo.Host, func(_ githubpkg.GitHubHostProfile) string {
+		return buildMergeStatusQuery(numbers)
+	}, map[string]any{
+		"owner": repoOwner(repo),
+		"name":  repoName(repo),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return normalizeMergeStatus(resp.Data), nil
+}
+
 // ClosePullRequest closes a PR.
 func (c *Client) ClosePullRequest(ctx context.Context, host, pullRequestID string) error {
 	_, err := queryGraphQL[model.PullRequestStateData](c, ctx, host, func(_ githubpkg.GitHubHostProfile) string {

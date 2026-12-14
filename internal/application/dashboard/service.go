@@ -296,6 +296,16 @@ func (s *Service) InvalidateRepo(ctx context.Context, repo domain.Repository) er
 	return s.Cache.DeleteByRepo(ctx, repo.Host, repoIdentity(repo))
 }
 
+// LoadMergeStatus asks GitHub whether each PR could merge now. It isn't
+// cached: it changes without the PR changing, when its base moves.
+func (s *Service) LoadMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error) {
+	defer s.log().Timer("dashboard load merge status", pholog.FieldRepo, repo.FullName, "prs", len(numbers))()
+	if err := s.ensureReady(); err != nil {
+		return nil, err
+	}
+	return s.Client.FetchMergeStatus(ctx, normalizeRepository(repo), numbers)
+}
+
 // InvalidatePR drops the cached dashboard lists for a repository and the
 // cached preview of one PR, so the next load shows the PR as it is now. It
 // leaves other cache entries, such as review drafts, alone.

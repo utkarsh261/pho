@@ -38,6 +38,7 @@ type PreviewPanelModel struct {
 
 	tab   domain.DashboardTab // the list tab the PR was picked from
 	rules []highlight.Rule
+	merge map[string]domain.MergeStatus
 	now   func() time.Time // nil means time.Now
 }
 
@@ -86,6 +87,10 @@ func (m *PreviewPanelModel) SetHighlights(rules []highlight.Rule) {
 	m.rules = rules
 }
 
+func (m *PreviewPanelModel) SetMergeStatus(st map[string]domain.MergeStatus) {
+	m.merge = st
+}
+
 // highlightLines explain each rule the PR matches on the current tab.
 func (m *PreviewPanelModel) highlightLines() []string {
 	if m.summary == nil {
@@ -96,7 +101,7 @@ func (m *PreviewPanelModel) highlightLines() []string {
 		now = m.now()
 	}
 	var out []string
-	for _, h := range highlight.Match(m.rules, m.tab, *m.summary, now) {
+	for _, h := range highlight.Match(m.rules, m.tab, withMergeStatus(*m.summary, m.merge), now) {
 		if m.theme == nil {
 			out = append(out, fmt.Sprintf("! %s: %s", h.Name, h.Reason))
 			continue

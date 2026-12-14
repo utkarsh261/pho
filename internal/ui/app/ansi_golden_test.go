@@ -291,8 +291,10 @@ func ansiDashboardHighlights(t *testing.T) *Model {
 	m.highlights = rules
 	m.prList.SetHighlights(rules)
 	m.preview.SetHighlights(rules)
+	m.markMergeStatusStale()
 	m.SetTheme(ansiTheme(t))
 	dash := m.deps.Dashboard.(*stubDashboardService)
+	dash.mergeStatus = map[int]domain.MergeStatus{101: {State: "CLEAN"}}
 	for _, p := range prs {
 		dash.previewByPR[previewKey(repo.FullName, p.Number)] = ansiPreview(repo.FullName, p.Number)
 	}

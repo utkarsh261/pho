@@ -158,6 +158,29 @@ days = 2
 		}
 	})
 
+	t.Run("merge state", func(t *testing.T) {
+		got := load(t, `
+[[dashboard.highlights]]
+name = "blocked"
+badge = "blocked"
+merge_state = "Blocked"
+
+[[dashboard.highlights]]
+name = "clean"
+badge = "go"
+merge_state = "clean"
+`)
+		if r := rule(t, got, "blocked"); !reflect.DeepEqual(r.Merge, []string{"BLOCKED"}) {
+			t.Errorf("blocked.Merge = %v", r.Merge)
+		}
+		if r := rule(t, got, "clean"); !reflect.DeepEqual(r.Merge, highlight.MergeClean) {
+			t.Errorf("clean.Merge = %v", r.Merge)
+		}
+		if r := rule(t, got, "ready"); !reflect.DeepEqual(r.Merge, highlight.MergeClean) {
+			t.Errorf("built-in ready.Merge = %v", r.Merge)
+		}
+	})
+
 	h := func(lines ...string) string {
 		return "[[dashboard.highlights]]\n" + strings.Join(lines, "\n") + "\n"
 	}
@@ -173,6 +196,7 @@ days = 2
 		{"negative lines", h(`name = "x"`, `badge = "x"`, `lines = -1`), "lines must be at least 1"},
 		{"bad ci", h(`name = "x"`, `badge = "x"`, `ci = "red"`), `ci "red"`},
 		{"bad review", h(`name = "x"`, `badge = "x"`, `review = "lgtm"`), `review "lgtm"`},
+		{"bad merge state", h(`name = "x"`, `badge = "x"`, `merge_state = "green"`), `merge_state "green"`},
 		{"duplicate", h(`name = "x"`, `badge = "x"`, `label = "a"`) + h(`name = "X"`, `badge = "y"`, `label = "b"`), `"X": duplicate name`},
 		{"disable unknown", h(`name = "x"`, `enabled = false`), "only applies to a built-in"},
 		{"override with defaults off", "[dashboard]\nhighlight_defaults = false\n" + h(`name = "stale"`, `days = 3`), "built-in rules are off"},

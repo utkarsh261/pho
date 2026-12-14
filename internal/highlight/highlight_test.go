@@ -2,6 +2,7 @@ package highlight_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,6 +39,10 @@ func fresh(opts ...func(*domain.PullRequestSummary)) domain.PullRequestSummary {
 func TestDefaults(t *testing.T) {
 	ready := []func(*domain.PullRequestSummary){
 		tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusSuccess), tu.WithMergeable("MERGEABLE"),
+		tu.WithMergeStatus("CLEAN", false),
+	}
+	with := func(extra ...func(*domain.PullRequestSummary)) []func(*domain.PullRequestSummary) {
+		return append(append([]func(*domain.PullRequestSummary){}, ready...), extra...)
 	}
 	cases := []struct {
 		name string
@@ -49,24 +54,40 @@ func TestDefaults(t *testing.T) {
 		{"conflict", domain.TabMyPRs, fresh(tu.WithMergeable("CONFLICTING")), []string{"conflict"}},
 		{"mergeable unknown", domain.TabMyPRs, fresh(tu.WithMergeable("UNKNOWN")), nil},
 		{"mergeable unfetched", domain.TabMyPRs, fresh(ready[:2]...), nil},
+		{"ready needs merge status", domain.TabMyPRs, fresh(ready[:3]...), nil},
+		{"ready with hooks", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("HAS_HOOKS", false))...), []string{"ready"}},
+		{"not ready: blocked", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BLOCKED", false))...), nil},
+		{"not ready: behind", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BEHIND", false))...), nil},
+		{"not ready: unstable", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNSTABLE", false))...), nil},
+		{"not ready: merge state unknown", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNKNOWN", false))...), nil},
+		{
+			"not ready: merge status is for an older head", domain.TabMyPRs,
+			fresh(with(tu.WithHeadOID("aaa"), tu.WithMergeStatus("CLEAN", false), tu.WithHeadOID("bbb"))...),
+			nil,
+		},
+		{
+			"not ready: checks not started", domain.TabMyPRs,
+			fresh(with(tu.WithCIStatus(domain.CIStatusNone), tu.WithMergeStatus("CLEAN", true))...),
+			nil,
+		},
 		{"ready", domain.TabMyPRs, fresh(ready...), []string{"ready"}},
-		{"ready without checks", domain.TabMyPRs, fresh(append(ready, tu.WithCIStatus(domain.CIStatusNone))...), []string{"ready"}},
-		{"not ready: checks failing", domain.TabMyPRs, fresh(append(ready, tu.WithCIStatus(domain.CIStatusFailure))...), nil},
-		{"not ready: checks running", domain.TabMyPRs, fresh(append(ready, tu.WithCIStatus(domain.CIStatusPending))...), nil},
-		{"not ready: draft", domain.TabMyPRs, fresh(append(ready, tu.WithDraft(true))...), nil},
-		{"not ready: review required", domain.TabMyPRs, fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionReviewRequired))...), nil},
+		{"ready without checks", domain.TabMyPRs, fresh(with(tu.WithCIStatus(domain.CIStatusNone))...), []string{"ready"}},
+		{"not ready: checks failing", domain.TabMyPRs, fresh(with(tu.WithCIStatus(domain.CIStatusFailure))...), nil},
+		{"not ready: checks running", domain.TabMyPRs, fresh(with(tu.WithCIStatus(domain.CIStatusPending))...), nil},
+		{"not ready: draft", domain.TabMyPRs, fresh(with(tu.WithDraft(true))...), nil},
+		{"not ready: review required", domain.TabMyPRs, fresh(with(tu.WithReviewDecision(domain.ReviewDecisionReviewRequired))...), nil},
 		{
 			"ready without required reviews", domain.TabMyPRs,
-			fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone), tu.WithLatestReview("bob", "APPROVED", now))...),
+			fresh(with(tu.WithReviewDecision(domain.ReviewDecisionNone), tu.WithLatestReview("bob", "APPROVED", now))...),
 			[]string{"ready"},
 		},
 		{
 			"not ready: a reviewer still wants changes", domain.TabMyPRs,
-			fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone),
+			fresh(with(tu.WithReviewDecision(domain.ReviewDecisionNone),
 				tu.WithLatestReview("bob", "APPROVED", now), tu.WithLatestReview("carol", "CHANGES_REQUESTED", now))...),
 			nil,
 		},
-		{"not ready: no decision, no reviews", domain.TabMyPRs, fresh(append(ready, tu.WithReviewDecision(domain.ReviewDecisionNone))...), nil},
+		{"not ready: no decision, no reviews", domain.TabMyPRs, fresh(with(tu.WithReviewDecision(domain.ReviewDecisionNone))...), nil},
 		{"idle 4.9 days", domain.TabMyPRs, fresh(tu.WithUpdatedAt(days(4.9))), nil},
 		{"idle 5 days", domain.TabMyPRs, fresh(tu.WithUpdatedAt(days(5))), []string{"stale"}},
 		{"updated in the future", domain.TabMyPRs, fresh(tu.WithUpdatedAt(now.Add(time.Hour))), nil},
@@ -162,5 +183,76 @@ func TestDefaultsAreFreshCopies(t *testing.T) {
 	b := highlight.Defaults()
 	if b[0].Tabs[0] != domain.TabMyPRs || *b[1].Draft {
 		t.Fatal("Defaults shares state between calls")
+	}
+}
+
+func TestNeedsMergeStatus(t *testing.T) {
+	candidate := fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusSuccess), tu.WithMergeable("MERGEABLE"))
+	cases := []struct {
+		name string
+		tab  domain.DashboardTab
+		pr   domain.PullRequestSummary
+		want bool
+	}{
+		{"meets the rest of ready", domain.TabMyPRs, candidate, true},
+		{"already fetched still counts", domain.TabMyPRs, func() domain.PullRequestSummary { p := candidate; tu.WithMergeStatus("CLEAN", false)(&p); return p }(), true},
+		{"ready isn't on this tab", domain.TabAll, candidate, false},
+		{"fails another condition", domain.TabMyPRs, fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusFailure), tu.WithMergeable("MERGEABLE")), false},
+		{"conflicting", domain.TabMyPRs, fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithMergeable("CONFLICTING")), false},
+		{"mergeability not worked out yet", domain.TabMyPRs, fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusSuccess), tu.WithMergeable("UNKNOWN")), true},
+		{"closed", domain.TabMyPRs, func() domain.PullRequestSummary { p := candidate; p.State = domain.PRStateClosed; return p }(), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := highlight.NeedsMergeStatus(highlight.Defaults(), c.tab, c.pr, now); got != c.want {
+				t.Errorf("NeedsMergeStatus = %v, want %v", got, c.want)
+			}
+		})
+	}
+	if !highlight.UsesMergeStatus(highlight.Defaults()) {
+		t.Error("the built-ins need merge status")
+	}
+	if highlight.UsesMergeStatus([]highlight.Rule{{Name: "x", Label: "a"}}) {
+		t.Error("a label rule doesn't need merge status")
+	}
+}
+
+// The list often says UNKNOWN for a PR's mergeability; the merge status
+// fetched for the same head settles it.
+func TestMergeStatusSettlesMergeable(t *testing.T) {
+	base := []func(*domain.PullRequestSummary){tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusSuccess), tu.WithMergeable("UNKNOWN")}
+	at := func(mergeable, state, head string) domain.PullRequestSummary {
+		p := fresh(base...)
+		p.HeadRefOID = "h"
+		p.MergeStatus = &domain.MergeStatus{HeadOID: head, State: state, Mergeable: mergeable}
+		return p
+	}
+	names := func(p domain.PullRequestSummary) []string {
+		var out []string
+		for _, h := range highlight.Match(highlight.Defaults(), domain.TabMyPRs, p, now) {
+			out = append(out, h.Name)
+		}
+		return out
+	}
+	if got := names(at("MERGEABLE", "CLEAN", "h")); !slices.Contains(got, "ready") {
+		t.Errorf("mergeable per merge status: %v", got)
+	}
+	if got := names(at("CONFLICTING", "DIRTY", "h")); !slices.Contains(got, "conflict") || slices.Contains(got, "ready") {
+		t.Errorf("conflicting per merge status: %v", got)
+	}
+	if got := names(at("MERGEABLE", "CLEAN", "other")); slices.Contains(got, "ready") {
+		t.Errorf("another head's answer used: %v", got)
+	}
+}
+
+func TestMergeStateRule(t *testing.T) {
+	blocked := highlight.Rule{Name: "blocked", Badge: "blocked", Merge: []string{"BLOCKED"}}
+	pr := fresh(tu.WithMergeStatus("BLOCKED", false))
+	hits := highlight.Match([]highlight.Rule{blocked}, domain.TabAll, pr, now)
+	if len(hits) != 1 || hits[0].Reason != "merging is blocked by branch protection" {
+		t.Fatalf("hits = %+v", hits)
+	}
+	if hits := highlight.Match([]highlight.Rule{blocked}, domain.TabAll, fresh(), now); len(hits) != 0 {
+		t.Fatalf("matched without merge status: %+v", hits)
 	}
 }

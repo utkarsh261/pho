@@ -73,6 +73,9 @@ func (f *fakeGitHubClient) MergePullRequest(_ context.Context, _, _, _, _ string
 func (f *fakeGitHubClient) CheckMergeable(_ context.Context, _ domain.Repository, _ int) (domain.MergeableState, error) {
 	return domain.MergeableState{}, nil
 }
+func (f *fakeGitHubClient) FetchMergeStatus(_ context.Context, _ domain.Repository, _ []int) (map[int]domain.MergeStatus, error) {
+	return nil, nil
+}
 func (f *fakeGitHubClient) ClosePullRequest(_ context.Context, _, _ string) error  { return nil }
 func (f *fakeGitHubClient) ReopenPullRequest(_ context.Context, _, _ string) error { return nil }
 func (f *fakeGitHubClient) FetchCommits(_ context.Context, _ domain.Repository, _ int) ([]domain.Commit, error) {

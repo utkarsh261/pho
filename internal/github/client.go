@@ -32,6 +32,8 @@ type GitHubClient interface {
 	MergePullRequest(ctx context.Context, host, pullRequestID, expectedHeadOid, mergeMethod string) error
 	// CheckMergeable fetches fresh mergeability state for a PR.
 	CheckMergeable(ctx context.Context, repo domain.Repository, number int) (domain.MergeableState, error)
+	// FetchMergeStatus fetches whether GitHub would merge each PR now.
+	FetchMergeStatus(ctx context.Context, repo domain.Repository, numbers []int) (map[int]domain.MergeStatus, error)
 	// ClosePullRequest closes a PR.
 	ClosePullRequest(ctx context.Context, host, pullRequestID string) error
 	// UpdatePullRequest updates the title and/or body of a PR.

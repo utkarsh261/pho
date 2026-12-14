@@ -96,6 +96,7 @@ func (m *Model) regroupSearchTab(tab domain.DashboardTab, snap domain.SearchTabS
 	prs := m.groupStacks(snap.PRs)
 	m.state.Dashboard.PRsByTab[tab] = prs
 	m.prList.SetTabSnapshot(tab, prs, snap.TotalCount, snap.Truncated)
+	m.markMergeStatusStale()
 }
 
 // shortError keeps the first line of err, short enough for the list panel.

@@ -42,6 +42,7 @@ func (m *Model) regroupInvolving() {
 	}
 	m.state.Dashboard.PRsByTab[domain.TabInvolving] = m.groupStacks(inv.PRs)
 	m.prList.SetTabSnapshot(domain.TabInvolving, m.state.Dashboard.PRsByTab[domain.TabInvolving], inv.TotalCount, inv.Truncated)
+	m.markMergeStatusStale()
 }
 
 // groupStacks lists each stack's PRs together, top of the stack first. The
