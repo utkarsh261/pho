@@ -616,9 +616,7 @@ func normalizeMergeStatus(data model.MergeStatusData) map[int]domain.MergeStatus
 		}
 		st := domain.MergeStatus{State: node.MergeStateStatus, Mergeable: node.Mergeable}
 		if commits := node.Commits.Nodes; len(commits) > 0 {
-			head := commits[len(commits)-1].Commit
-			st.HeadOID = head.Oid
-			st.ChecksPending = head.StatusCheckRollup == nil && len(commits) > 1 && commits[0].Commit.StatusCheckRollup != nil
+			st.HeadOID = commits[len(commits)-1].Commit.Oid
 		}
 		out[node.Number] = st
 	}

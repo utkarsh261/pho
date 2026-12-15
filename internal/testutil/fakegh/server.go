@@ -317,8 +317,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 var mergeAlias = regexp.MustCompile(`pr(\d+): pullRequest\(number: (\d+)\)`)
 
 // mergeStatus answers from each PR's MergeStatus, which tests set through
-// EditPRs; a PR without one is CLEAN. The commits mirror the PR's CI, with
-// ChecksPending giving the head no checks and the commit before it some.
+// EditPRs; a PR without one is CLEAN.
 func (s *Server) mergeStatus(repo, query string) (any, []any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -338,29 +337,17 @@ func (s *Server) mergeStatus(repo, query string) (any, []any) {
 			if p.Number != n {
 				continue
 			}
-			state, pending, mergeable := "CLEAN", false, "MERGEABLE"
+			state, mergeable := "CLEAN", "MERGEABLE"
 			if p.MergeStatus != nil {
-				state, pending = p.MergeStatus.State, p.MergeStatus.ChecksPending
+				state = p.MergeStatus.State
 				if p.MergeStatus.Mergeable != "" {
 					mergeable = p.MergeStatus.Mergeable
 				}
 			}
-			rollup := func(ci domain.CIStatus) any {
-				if ci == domain.CIStatusNone {
-					return nil
-				}
-				return map[string]any{"state": string(ci)}
-			}
-			head := rollup(p.CIStatus)
-			prev := rollup(p.CIStatus)
-			if pending {
-				head, prev = nil, map[string]any{"state": "SUCCESS"}
-			}
 			out["pr"+m[1]] = map[string]any{
 				"number": n, "mergeable": mergeable, "mergeStateStatus": state,
 				"commits": map[string]any{"nodes": []any{
-					map[string]any{"commit": map[string]any{"oid": "prev", "statusCheckRollup": prev}},
-					map[string]any{"commit": map[string]any{"oid": p.HeadRefOID, "statusCheckRollup": head}},
+					map[string]any{"commit": map[string]any{"oid": p.HeadRefOID}},
 				}},
 			}
 		}

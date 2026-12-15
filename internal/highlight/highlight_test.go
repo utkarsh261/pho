@@ -39,7 +39,7 @@ func fresh(opts ...func(*domain.PullRequestSummary)) domain.PullRequestSummary {
 func TestDefaults(t *testing.T) {
 	ready := []func(*domain.PullRequestSummary){
 		tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusSuccess), tu.WithMergeable("MERGEABLE"),
-		tu.WithMergeStatus("CLEAN", false),
+		tu.WithMergeStatus("CLEAN"),
 	}
 	with := func(extra ...func(*domain.PullRequestSummary)) []func(*domain.PullRequestSummary) {
 		return append(append([]func(*domain.PullRequestSummary){}, ready...), extra...)
@@ -55,20 +55,21 @@ func TestDefaults(t *testing.T) {
 		{"mergeable unknown", domain.TabMyPRs, fresh(tu.WithMergeable("UNKNOWN")), nil},
 		{"mergeable unfetched", domain.TabMyPRs, fresh(ready[:2]...), nil},
 		{"ready needs merge status", domain.TabMyPRs, fresh(ready[:3]...), nil},
-		{"ready with hooks", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("HAS_HOOKS", false))...), []string{"ready"}},
-		{"not ready: blocked", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BLOCKED", false))...), nil},
-		{"not ready: behind", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BEHIND", false))...), nil},
-		{"not ready: unstable", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNSTABLE", false))...), nil},
-		{"not ready: merge state unknown", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNKNOWN", false))...), nil},
+		{"ready with hooks", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("HAS_HOOKS"))...), []string{"ready"}},
+		{"not ready: blocked", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BLOCKED"))...), nil},
+		{"not ready: behind", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("BEHIND"))...), nil},
+		{"not ready: unstable", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNSTABLE"))...), nil},
+		{"not ready: merge state unknown", domain.TabMyPRs, fresh(with(tu.WithMergeStatus("UNKNOWN"))...), nil},
 		{
 			"not ready: merge status is for an older head", domain.TabMyPRs,
-			fresh(with(tu.WithHeadOID("aaa"), tu.WithMergeStatus("CLEAN", false), tu.WithHeadOID("bbb"))...),
+			fresh(with(tu.WithHeadOID("aaa"), tu.WithMergeStatus("CLEAN"), tu.WithHeadOID("bbb"))...),
 			nil,
 		},
 		{
-			"not ready: checks not started", domain.TabMyPRs,
-			fresh(with(tu.WithCIStatus(domain.CIStatusNone), tu.WithMergeStatus("CLEAN", true))...),
-			nil,
+			// Path-filtered workflows can skip a push entirely.
+			"ready: no checks on the head", domain.TabMyPRs,
+			fresh(with(tu.WithCIStatus(domain.CIStatusNone), tu.WithMergeStatus("CLEAN"))...),
+			[]string{"ready"},
 		},
 		{"ready", domain.TabMyPRs, fresh(ready...), []string{"ready"}},
 		{"ready without checks", domain.TabMyPRs, fresh(with(tu.WithCIStatus(domain.CIStatusNone))...), []string{"ready"}},
@@ -195,7 +196,7 @@ func TestNeedsMergeStatus(t *testing.T) {
 		want bool
 	}{
 		{"meets the rest of ready", domain.TabMyPRs, candidate, true},
-		{"already fetched still counts", domain.TabMyPRs, func() domain.PullRequestSummary { p := candidate; tu.WithMergeStatus("CLEAN", false)(&p); return p }(), true},
+		{"already fetched still counts", domain.TabMyPRs, func() domain.PullRequestSummary { p := candidate; tu.WithMergeStatus("CLEAN")(&p); return p }(), true},
 		{"ready isn't on this tab", domain.TabAll, candidate, false},
 		{"fails another condition", domain.TabMyPRs, fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithCIStatus(domain.CIStatusFailure), tu.WithMergeable("MERGEABLE")), false},
 		{"conflicting", domain.TabMyPRs, fresh(tu.WithReviewDecision(domain.ReviewDecisionApproved), tu.WithMergeable("CONFLICTING")), false},
@@ -247,7 +248,7 @@ func TestMergeStatusSettlesMergeable(t *testing.T) {
 
 func TestMergeStateRule(t *testing.T) {
 	blocked := highlight.Rule{Name: "blocked", Badge: "blocked", Merge: []string{"BLOCKED"}}
-	pr := fresh(tu.WithMergeStatus("BLOCKED", false))
+	pr := fresh(tu.WithMergeStatus("BLOCKED"))
 	hits := highlight.Match([]highlight.Rule{blocked}, domain.TabAll, pr, now)
 	if len(hits) != 1 || hits[0].Reason != "merging is blocked by branch protection" {
 		t.Fatalf("hits = %+v", hits)

@@ -150,20 +150,17 @@ tabs = ["Docs"]
 	e.rowBadges(from, "feature/row-d", []string{"docs?"}, nil)
 }
 
-// GitHub's merge state decides ready: a blocked PR or one whose checks
-// haven't started isn't, though it's approved, green and mergeable.
+// GitHub's merge state decides ready: a blocked or behind PR isn't, though
+// it's approved, green and mergeable.
 func TestE2EHighlightReadyFollowsMergeState(t *testing.T) {
 	for name, status := range map[string]*domain.MergeStatus{
-		"blocked":         {State: "BLOCKED"},
-		"behind":          {State: "BEHIND"},
-		"checks to start": {State: "CLEAN", ChecksPending: true},
+		"blocked":  {State: "BLOCKED"},
+		"behind":   {State: "BEHIND"},
+		"unstable": {State: "UNSTABLE"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := startCustom(t, customSetup{editPRs: func(prs []domain.PullRequestSummary) {
 				flaggedPRs(prs)
-				if status.ChecksPending {
-					prs[1].CIStatus = domain.CIStatusNone
-				}
 				prs[1].MergeStatus = status
 			}})
 			e.waitText(0, "idle 10d")
@@ -175,6 +172,17 @@ func TestE2EHighlightReadyFollowsMergeState(t *testing.T) {
 			e.rowBadges(0, "feature/row-a", []string{"conflict"}, nil)
 		})
 	}
+}
+
+// A head CI never ran on, as with path-filtered workflows, is ready when
+// GitHub says it would merge.
+func TestE2EHighlightReadyWithoutChecks(t *testing.T) {
+	e := startCustom(t, customSetup{editPRs: func(prs []domain.PullRequestSummary) {
+		flaggedPRs(prs)
+		prs[1].CIStatus = domain.CIStatusNone
+	}})
+	e.waitText(0, "ready")
+	e.rowBadges(0, "feature/row-b", []string{"ready"}, nil)
 }
 
 // GitHub works out mergeability lazily, so the list can say UNKNOWN; the

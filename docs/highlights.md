@@ -13,7 +13,7 @@ These are on unless you turn them off. When a PR matches several, they show in t
 | `stale` | `idle 6d` | No activity for 5 days or more | My PRs |
 | `large` | `1.2k lines` | 1000 or more lines added plus deleted | Every tab |
 
-"Activity" is anything that bumps a PR's updated time on GitHub: commits, comments, reviews, label changes. `ready` follows GitHub's merge button: a PR blocked by branch protection, or that must be updated from its base first, isn't ready. A PR whose checks haven't started yet isn't ready either. pho asks GitHub for this separately, only for PRs that meet the rule's other conditions, so the badge can appear a moment after the list.
+"Activity" is anything that bumps a PR's updated time on GitHub: commits, comments, reviews, label changes. `ready` follows GitHub's merge button: a PR blocked by branch protection, or that must be updated from its base first, isn't ready. Checks the repo requires must pass first; GitHub reports the PR blocked until they do. pho asks GitHub for this separately, only for PRs that meet the rule's other conditions, so the badge can appear a moment after the list.
 
 GitHub works out mergeability in the background, so the list can't always say whether a PR conflicts. `ready` settles it when it asks for the merge state; `conflict` can take a refresh or two to show on a newly pushed PR, or on one nobody has opened lately.
 

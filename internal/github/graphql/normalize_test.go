@@ -685,17 +685,9 @@ func TestNormalizePreviewResponse_LabelsKeepTotalCount(t *testing.T) {
 
 func TestNormalizeMergeStatus(t *testing.T) {
 	raw := `{
-	  "pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": [
-	    {"commit": {"oid": "a", "statusCheckRollup": {"state": "SUCCESS"}}},
-	    {"commit": {"oid": "b", "statusCheckRollup": {"state": "SUCCESS"}}}]}},
-	  "pr2": {"number": 2, "mergeStateStatus": "CLEAN", "commits": {"nodes": [
-	    {"commit": {"oid": "c", "statusCheckRollup": {"state": "SUCCESS"}}},
-	    {"commit": {"oid": "d", "statusCheckRollup": null}}]}},
-	  "pr3": {"number": 3, "mergeStateStatus": "BLOCKED", "commits": {"nodes": [
-	    {"commit": {"oid": "e", "statusCheckRollup": null}}]}},
-	  "pr4": {"number": 4, "mergeStateStatus": "CLEAN", "commits": {"nodes": [
-	    {"commit": {"oid": "f", "statusCheckRollup": null}},
-	    {"commit": {"oid": "g", "statusCheckRollup": null}}]}},
+	  "pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": [{"commit": {"oid": "b"}}]}},
+	  "pr3": {"number": 3, "mergeStateStatus": "BLOCKED", "commits": {"nodes": [{"commit": {"oid": "e"}}]}},
+	  "pr4": {"number": 4, "mergeStateStatus": "UNKNOWN", "commits": {"nodes": []}},
 	  "pr5": null
 	}`
 	var data model.MergeStatusData
@@ -705,9 +697,8 @@ func TestNormalizeMergeStatus(t *testing.T) {
 	got := normalizeMergeStatus(data)
 	want := map[int]domain.MergeStatus{
 		1: {HeadOID: "b", State: "CLEAN", Mergeable: "MERGEABLE"},
-		2: {HeadOID: "d", State: "CLEAN", ChecksPending: true}, // checks ran before, not yet on the head
 		3: {HeadOID: "e", State: "BLOCKED"},
-		4: {HeadOID: "g", State: "CLEAN"}, // no checks anywhere: none configured
+		4: {State: "UNKNOWN"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -718,7 +709,7 @@ func TestMergeStatusQuery(t *testing.T) {
 	q := buildMergeStatusQuery([]int{7, 12})
 	for _, want := range []string{
 		"query MergeStatusQuery($owner: String!, $name: String!)",
-		"pr7: pullRequest(number: 7) { number mergeable mergeStateStatus commits(last: 2)",
+		"pr7: pullRequest(number: 7) { number mergeable mergeStateStatus commits(last: 1) { nodes { commit { oid } } } }",
 		"pr12: pullRequest(number: 12)",
 	} {
 		if !strings.Contains(q, want) {

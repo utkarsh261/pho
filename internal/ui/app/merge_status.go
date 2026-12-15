@@ -29,12 +29,6 @@ const (
 
 type mergeStatusRetry struct{}
 
-// mergeAsk is what a PR's merge status was last asked for.
-type mergeAsk struct {
-	head   string    // the head the list showed
-	listAt time.Time // the list's FetchedAt
-}
-
 // markMergeStatusStale notes that tab lists changed, so the next Update
 // looks for PRs whose merge status a rule needs.
 func (m *Model) markMergeStatusStale() {
@@ -57,17 +51,12 @@ func (m *Model) requestMergeStatus() tea.Cmd {
 	}
 	now := m.now()
 	var numbers []int
-	heads := map[int]string{}
-	var newest time.Time // an answer is newer than every list held when it's asked
-	for _, tab := range m.prList.TabOrder() {
-		newest = laterOf(newest, m.tabFetchedAt(tab))
-	}
 scan:
 	for _, tab := range m.prList.TabOrder() {
 		for _, pr := range m.state.Dashboard.PRsByTab[tab] {
 			key := domain.MergeStatusKey(pr.Repo, pr.Number)
 			if pr.Repo != repo.FullName || m.mergeInFlight[key] || slices.Contains(numbers, pr.Number) ||
-				m.mergeStatusFresh(key, pr, m.tabFetchedAt(tab), now) || !highlight.NeedsMergeStatus(m.highlights, tab, pr, now) {
+				m.mergeStatusFresh(key, m.tabFetchedAt(tab), now) || !highlight.NeedsMergeStatus(m.highlights, tab, pr, now) {
 				continue
 			}
 			if m.mergeAlone[key] {
@@ -75,23 +64,20 @@ scan:
 				if len(numbers) > 0 {
 					continue
 				}
-				numbers, heads[pr.Number] = []int{pr.Number}, pr.HeadRefOID
+				numbers = []int{pr.Number}
 				break scan
 			}
 			if len(numbers) == mergeStatusBatch {
 				break scan
 			}
 			numbers = append(numbers, pr.Number)
-			heads[pr.Number] = pr.HeadRefOID
 		}
 	}
 	if len(numbers) == 0 {
 		return nil
 	}
 	for _, n := range numbers {
-		key := domain.MergeStatusKey(repo.FullName, n)
-		m.mergeInFlight[key] = true
-		m.mergeAsked[key] = mergeAsk{head: heads[n], listAt: newest}
+		m.mergeInFlight[domain.MergeStatusKey(repo.FullName, n)] = true
 	}
 	m.logDebug("load merge status", "repo", repo.FullName, "prs", numbers)
 	return cmds.LoadMergeStatusCmd(m.deps.Dashboard, repo, numbers)
@@ -109,29 +95,20 @@ func (m *Model) tabFetchedAt(tab domain.DashboardTab) time.Time {
 	return m.currentDashboard.FetchedAt
 }
 
-func (m *Model) mergeStatusFresh(key string, pr domain.PullRequestSummary, listAt, now time.Time) bool {
+// mergeStatusFresh doesn't compare heads: a push shows up only in a list
+// fetched after the answer, and a copy from an older snapshot, as Recent
+// keeps, shows the same old head however often GitHub is asked.
+func (m *Model) mergeStatusFresh(key string, listAt, now time.Time) bool {
 	st, ok := m.mergeStatus[key]
-	asked := m.mergeAsked[key]
 	switch {
 	case !ok:
 		return false
-	case pr.HeadRefOID != asked.head:
-		// Pushed to since it was asked. An answer for a newer head than the
-		// list shows isn't asked again: the list is behind, not the answer.
-		return false
 	case st.State == "UNKNOWN" && m.mergeRetries[key] < mergeStatusRetries:
 		return now.Sub(st.FetchedAt) < m.mergeRetryDelay
-	case listAt.After(asked.listAt):
-		return false // the list was refetched since it was asked
+	case listAt.After(st.FetchedAt):
+		return false // a list fetched since the answer may show a push or a moved base
 	}
 	return now.Sub(st.FetchedAt) < mergeStatusTTL
-}
-
-func laterOf(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }
 
 func (m *Model) handleMergeStatusLoaded(msg cmds.MergeStatusLoaded) tea.Cmd {

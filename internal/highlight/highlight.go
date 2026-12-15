@@ -145,7 +145,7 @@ func (r Rule) check(pr domain.PullRequestSummary, now time.Time) ([]string, bool
 		why = append(why, fmt.Sprintf("%d lines changed (≥ %d)", n, r.Lines))
 	}
 	if r.CI != nil {
-		ci := ciStatus(pr)
+		ci := pr.CIStatus
 		hit := false
 		for _, s := range r.CI {
 			hit = hit || ci == s || (s == domain.CIStatusFailure && ci == domain.CIStatusError)
@@ -237,15 +237,6 @@ func mergeable(pr domain.PullRequestSummary) string {
 		return ms.Mergeable
 	}
 	return pr.Mergeable
-}
-
-// ciStatus treats a head with no checks as running when its merge status
-// shows CI hasn't started yet.
-func ciStatus(pr domain.PullRequestSummary) domain.CIStatus {
-	if ms := mergeStatus(pr); pr.CIStatus == domain.CIStatusNone && ms != nil && ms.ChecksPending {
-		return domain.CIStatusPending
-	}
-	return pr.CIStatus
 }
 
 func mergeReason(state string) string {

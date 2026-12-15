@@ -376,13 +376,10 @@ type PRPreviewSnapshot struct {
 // MergeStatus is whether GitHub would let a PR merge right now. The list
 // queries can't ask for it: GitHub computes it per PR and 100 at once time out.
 type MergeStatus struct {
-	HeadOID string
-	State   string // mergeStateStatus: CLEAN, HAS_HOOKS, BLOCKED, BEHIND, UNSTABLE, DIRTY, DRAFT or UNKNOWN
-	// ChecksPending is set when the head commit has no checks yet but the
-	// commit before it had some: CI hasn't started, rather than there being none.
-	Mergeable     string
-	ChecksPending bool
-	FetchedAt     time.Time // by pho's clock, when the answer arrived
+	HeadOID   string
+	State     string // mergeStateStatus: CLEAN, HAS_HOOKS, BLOCKED, BEHIND, UNSTABLE, DIRTY, DRAFT or UNKNOWN
+	Mergeable string
+	FetchedAt time.Time // by pho's clock, when the answer arrived
 }
 
 // MergeStatusKey identifies a PR in a map of merge statuses.

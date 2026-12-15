@@ -118,10 +118,7 @@ type MergeStatusNode struct {
 	Commits          struct {
 		Nodes []struct {
 			Commit struct {
-				Oid               string `json:"oid"`
-				StatusCheckRollup *struct {
-					State string `json:"state"`
-				} `json:"statusCheckRollup"`
+				Oid string `json:"oid"`
 			} `json:"commit"`
 		} `json:"nodes"`
 	} `json:"commits"`

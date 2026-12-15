@@ -147,9 +147,9 @@ func WithMergeable(m string) func(*domain.PullRequestSummary) {
 	return func(pr *domain.PullRequestSummary) { pr.Mergeable = m }
 }
 
-func WithMergeStatus(state string, checksPending bool) func(*domain.PullRequestSummary) {
+func WithMergeStatus(state string) func(*domain.PullRequestSummary) {
 	return func(pr *domain.PullRequestSummary) {
-		pr.MergeStatus = &domain.MergeStatus{HeadOID: pr.HeadRefOID, State: state, ChecksPending: checksPending}
+		pr.MergeStatus = &domain.MergeStatus{HeadOID: pr.HeadRefOID, State: state}
 	}
 }
 

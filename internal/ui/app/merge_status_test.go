@@ -28,6 +28,7 @@ func readyish(repo string, number int) domain.PullRequestSummary {
 }
 
 type mergeEnv struct {
+	t    *testing.T
 	m    *Model
 	dash *stubDashboardService
 	repo domain.Repository
@@ -48,7 +49,7 @@ func newMergeEnvFull(t *testing.T, rules []highlight.Rule, stub func(*stubDashbo
 	t.Helper()
 	repo := testutil.Repo("acme/alpha")
 	now := fixedNow()
-	e := &mergeEnv{repo: repo, now: &now}
+	e := &mergeEnv{t: t, repo: repo, now: &now}
 	snap := dashboardSnapshot(repo, prs...)
 	e.m = newTestModelWith([]domain.Repository{repo}, map[string]domain.DashboardSnapshot{repo.FullName: snap}, func(d *Dependencies) {
 		d.Highlights = rules
@@ -63,11 +64,16 @@ func newMergeEnvFull(t *testing.T, rules []highlight.Rule, stub func(*stubDashbo
 	return e
 }
 
-// send runs msg and every command it leads to, except timers.
+// send runs msg and every command it leads to, except timers. Messages
+// that keep making more fail the test rather than hang it.
 func (e *mergeEnv) send(msg tea.Msg) {
+	e.t.Helper()
 	_, cmd := e.m.Update(msg)
 	queue := []tea.Cmd{cmd}
-	for len(queue) > 0 {
+	for steps := 0; len(queue) > 0; steps++ {
+		if steps == 500 {
+			e.t.Fatalf("still running after %d steps; merge status calls %v", steps, e.dash.mergeStatusCalls[max(0, len(e.dash.mergeStatusCalls)-6):])
+		}
 		c := queue[0]
 		queue = queue[1:]
 		if c == nil {
@@ -129,12 +135,14 @@ func TestMergeStatusDecidesReady(t *testing.T) {
 	}
 }
 
-func TestMergeStatusChecksNotStarted(t *testing.T) {
+// No checks on the head, as when a path filter skips CI: GitHub's CLEAN
+// decides, the same as its merge button.
+func TestMergeStatusNoChecksOnHead(t *testing.T) {
 	p := readyish("acme/alpha", 1)
 	p.CIStatus = domain.CIStatusNone
-	e := newMergeEnv(t, highlight.Defaults(), map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head1", ChecksPending: true}}, p)
-	if row := e.row(1); strings.Contains(row, "ready") {
-		t.Errorf("ready before checks started: %q", row)
+	e := newMergeEnv(t, highlight.Defaults(), map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head1"}}, p)
+	if row := e.row(1); !strings.Contains(row, "ready") {
+		t.Errorf("not ready: %q", row)
 	}
 }
 
@@ -161,11 +169,15 @@ func TestMergeStatusFreshness(t *testing.T) {
 		t.Fatalf("not refetched for a newer list: %d calls", calls())
 	}
 
-	// A push makes the answer stale until it's asked again.
+	// A push shows up in a list fetched later, which asks again; the old
+	// head's answer no longer counts meanwhile.
 	pushed := p
 	pushed.HeadRefOID = "head1b"
 	e.dash.mergeStatus = map[int]domain.MergeStatus{1: {State: "BLOCKED", HeadOID: "head1b"}}
-	e.send(cmdsDashboardLoaded(e.repo.FullName, dashboardSnapshot(e.repo, pushed), true, nil))
+	*e.now = e.now.Add(time.Minute)
+	snap = dashboardSnapshot(e.repo, pushed)
+	snap.FetchedAt = *e.now
+	e.send(cmdsDashboardLoaded(e.repo.FullName, snap, false, nil))
 	if calls() != 3 {
 		t.Fatalf("not refetched after a push: %d calls", calls())
 	}
@@ -415,5 +427,53 @@ func TestMergeStatusFailingEverywhereGivesUp(t *testing.T) {
 	}
 	if got := readyRows(e, 12); len(got) != 0 {
 		t.Errorf("ready rows = %v", got)
+	}
+}
+
+// Recent keeps the PR as it was when viewed, so a rule on every tab sees
+// two heads for it. Only a newer list asks again.
+func TestMergeStatusTwoHeadsForOnePR(t *testing.T) {
+	rules := highlight.Defaults()
+	for i := range rules {
+		if rules[i].Name == "ready" {
+			rules[i].Tabs = nil
+		}
+	}
+	p := readyish("acme/alpha", 1)
+	e := newMergeEnv(t, rules, map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head1"}}, p)
+	old := p
+	old.HeadRefOID = "oldhead"
+	e.m.state.Dashboard.RecentlyViewed = []domain.ViewedPRRecord{{Repo: p.Repo, Number: 1, Summary: old, LastViewedAt: *e.now}}
+	e.send(cmdsDashboardLoaded(e.repo.FullName, dashboardSnapshot(e.repo, p), false, nil))
+	if n := len(e.dash.mergeStatusCalls); n != 1 {
+		t.Fatalf("merge status calls = %v, want 1", e.dash.mergeStatusCalls)
+	}
+	*e.now = e.now.Add(time.Minute)
+	snap := dashboardSnapshot(e.repo, p)
+	snap.FetchedAt = *e.now
+	e.send(cmdsDashboardLoaded(e.repo.FullName, snap, false, nil))
+	if n := len(e.dash.mergeStatusCalls); n != 2 {
+		t.Fatalf("merge status calls after a newer list = %v, want 2", e.dash.mergeStatusCalls)
+	}
+}
+
+// Only a list fetched after the answer can show something it doesn't: a
+// slower fetch, or one from the cache, that lands later isn't newer.
+func TestMergeStatusListFetchedBeforeAnswer(t *testing.T) {
+	p := readyish("acme/alpha", 1)
+	e := newMergeEnv(t, highlight.Defaults(), map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head1"}}, p)
+	answeredAt := e.m.mergeStatus["acme/alpha#1"].FetchedAt
+	*e.now = e.now.Add(time.Minute)
+
+	snap := dashboardSnapshot(e.repo, p)
+	snap.FetchedAt = answeredAt.Add(-time.Second)
+	e.send(cmdsDashboardLoaded(e.repo.FullName, snap, true, nil))
+	if n := len(e.dash.mergeStatusCalls); n != 1 {
+		t.Fatalf("asked again for a list older than the answer: %v", e.dash.mergeStatusCalls)
+	}
+	snap.FetchedAt = answeredAt.Add(time.Second)
+	e.send(cmdsDashboardLoaded(e.repo.FullName, snap, false, nil))
+	if n := len(e.dash.mergeStatusCalls); n != 2 {
+		t.Fatalf("not asked again for a list newer than the answer: %v", e.dash.mergeStatusCalls)
 	}
 }
