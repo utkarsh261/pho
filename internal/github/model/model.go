@@ -106,6 +106,24 @@ type UpdatePullRequestData struct {
 	} `json:"updatePullRequest"`
 }
 
+// MergeStatusData holds one aliased pullRequest per requested PR.
+type MergeStatusData struct {
+	Repository map[string]*MergeStatusNode `json:"repository"`
+}
+
+type MergeStatusNode struct {
+	Number           int    `json:"number"`
+	Mergeable        string `json:"mergeable"`
+	MergeStateStatus string `json:"mergeStateStatus"`
+	Commits          struct {
+		Nodes []struct {
+			Commit struct {
+				Oid string `json:"oid"`
+			} `json:"commit"`
+		} `json:"nodes"`
+	} `json:"commits"`
+}
+
 type CheckMergeableData struct {
 	Repository struct {
 		PullRequest struct {

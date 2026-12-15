@@ -107,6 +107,18 @@ func buildUpdatePullRequestMutation() string {
 }`
 }
 
+// buildMergeStatusQuery asks for several PRs' merge state at once, aliased
+// pr<number>. The head commit ties the answer to the code it's about.
+func buildMergeStatusQuery(numbers []int) string {
+	var b strings.Builder
+	b.WriteString("query MergeStatusQuery($owner: String!, $name: String!) {\n  repository(owner: $owner, name: $name) {\n")
+	for _, n := range numbers {
+		fmt.Fprintf(&b, "    pr%d: pullRequest(number: %d) { number mergeable mergeStateStatus commits(last: 1) { nodes { commit { oid } } } }\n", n, n)
+	}
+	b.WriteString("  }\n}")
+	return b.String()
+}
+
 func buildCheckMergeableQuery() string {
 	return `query CheckMergeable($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -268,6 +280,7 @@ func pullRequestSummarySelection(profile githubpkg.GitHubHostProfile) string {
 		"reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on User { login } ... on Team { slug organization { login } } } } }",
 		"latestOpinionatedReviews(first: 20) { nodes { state submittedAt author { __typename login } commit { oid } } }",
 		"reviewDecision",
+		"mergeable",
 		"repository { nameWithOwner }",
 	)
 	if profile.SupportsHeadRefOID {

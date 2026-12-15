@@ -15,6 +15,7 @@ import (
 
 	diffmodel "github.com/utkarsh261/pho/internal/diff/model"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	"github.com/utkarsh261/pho/internal/testutil"
 	"github.com/utkarsh261/pho/internal/ui/theme"
 )
@@ -49,6 +50,7 @@ func ansiScreens() []ansiScreen {
 	return []ansiScreen{
 		{"dashboard", true, func(t *testing.T) *Model { return ansiDashboard(t, 120, 40) }},
 		{"dashboard_w80", false, func(t *testing.T) *Model { return ansiDashboard(t, 80, 30) }},
+		{"dashboard_highlights", true, ansiDashboardHighlights},
 		{"dashboard_loading", false, ansiDashboardLoading},
 		{"dashboard_stale", false, func(t *testing.T) *Model { return ansiDashboardLoaded(t, true, nil) }},
 		{"dashboard_error", false, func(t *testing.T) *Model {
@@ -264,6 +266,39 @@ func ansiDashboard(t *testing.T, w, h int) *Model {
 		dash.previewByPR[previewKey(repo.FullName, p.Number)] = ansiPreview(repo.FullName, p.Number)
 	}
 	_, cmd := m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	drainCmds(m, cmd)
+	_, _ = m.Update(cmdsPreviewLoaded(repo.FullName, 101, ansiPreview(repo.FullName, 101), false, nil))
+	return m
+}
+
+// ansiDashboardHighlights badges three rows. Fixture times are fixed while
+// the clock isn't, so the idle rule is left out.
+func ansiDashboardHighlights(t *testing.T) *Model {
+	t.Helper()
+	repo := testutil.Repo("acme/alpha")
+	prs := ansiDashboardPRs(repo.FullName)
+	prs[0].Mergeable = "MERGEABLE"
+	prs[1].Mergeable = "CONFLICTING"
+	prs[1].Additions, prs[1].Deletions = 900, 340
+	prs[2].Additions = 1640
+	var rules []highlight.Rule
+	for _, r := range highlight.Defaults() {
+		if r.Name != "stale" {
+			rules = append(rules, r)
+		}
+	}
+	m := setupModelWithPRs(t, []domain.Repository{repo}, prs)
+	m.highlights = rules
+	m.prList.SetHighlights(rules)
+	m.preview.SetHighlights(rules)
+	m.markMergeStatusStale()
+	m.SetTheme(ansiTheme(t))
+	dash := m.deps.Dashboard.(*stubDashboardService)
+	dash.mergeStatus = map[int]domain.MergeStatus{101: {State: "CLEAN"}}
+	for _, p := range prs {
+		dash.previewByPR[previewKey(repo.FullName, p.Number)] = ansiPreview(repo.FullName, p.Number)
+	}
+	_, cmd := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	drainCmds(m, cmd)
 	_, _ = m.Update(cmdsPreviewLoaded(repo.FullName, 101, ansiPreview(repo.FullName, 101), false, nil))
 	return m

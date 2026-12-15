@@ -135,6 +135,33 @@ func WithHeadOID(oid string) func(*domain.PullRequestSummary) {
 	return func(pr *domain.PullRequestSummary) { pr.HeadRefOID = oid }
 }
 
+func WithUpdatedAt(t time.Time) func(*domain.PullRequestSummary) {
+	return func(pr *domain.PullRequestSummary) { pr.UpdatedAt = t }
+}
+
+func WithSize(additions, deletions int) func(*domain.PullRequestSummary) {
+	return func(pr *domain.PullRequestSummary) { pr.Additions, pr.Deletions = additions, deletions }
+}
+
+func WithMergeable(m string) func(*domain.PullRequestSummary) {
+	return func(pr *domain.PullRequestSummary) { pr.Mergeable = m }
+}
+
+func WithMergeStatus(state string) func(*domain.PullRequestSummary) {
+	return func(pr *domain.PullRequestSummary) {
+		pr.MergeStatus = &domain.MergeStatus{HeadOID: pr.HeadRefOID, State: state}
+	}
+}
+
+func WithLabels(names ...string) func(*domain.PullRequestSummary) {
+	return func(pr *domain.PullRequestSummary) {
+		for _, n := range names {
+			pr.Labels = append(pr.Labels, domain.Label{Name: n})
+		}
+		pr.LabelCount = len(pr.Labels)
+	}
+}
+
 // ---- Functional option helpers for Repository ----
 
 func Pinned() func(*domain.Repository) {

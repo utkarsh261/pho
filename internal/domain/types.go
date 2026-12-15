@@ -150,7 +150,11 @@ type PullRequestSummary struct {
 	FileCount         int
 	LatestActivity    *ActivitySnippet
 	Labels            []Label
-	LabelCount        int // total labels on the PR; Labels may hold only the first page
+	LabelCount        int    // total labels on the PR; Labels may hold only the first page
+	Mergeable         string `json:",omitempty"` // MERGEABLE, CONFLICTING or UNKNOWN; empty when not fetched
+	// MergeStatus is fetched separately, only for PRs a highlight rule needs
+	// it for; never cached with the summary.
+	MergeStatus *MergeStatus `json:"-"`
 
 	// Fields used for tab classification.
 	RequestedReviewers []string // logins of directly requested reviewer users
@@ -367,6 +371,20 @@ type PRPreviewSnapshot struct {
 	HeadRefOID     string
 	BaseRefName    string
 	Comments       []PreviewComment
+}
+
+// MergeStatus is whether GitHub would let a PR merge right now. The list
+// queries can't ask for it: GitHub computes it per PR and 100 at once time out.
+type MergeStatus struct {
+	HeadOID   string
+	State     string // mergeStateStatus: CLEAN, HAS_HOOKS, BLOCKED, BEHIND, UNSTABLE, DIRTY, DRAFT or UNKNOWN
+	Mergeable string
+	FetchedAt time.Time // by pho's clock, when the answer arrived
+}
+
+// MergeStatusKey identifies a PR in a map of merge statuses.
+func MergeStatusKey(repo string, number int) string {
+	return repo + "#" + strconv.Itoa(number)
 }
 
 // MergeableState holds fresh mergeability data for a single PR.

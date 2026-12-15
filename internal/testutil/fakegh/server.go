@@ -53,10 +53,32 @@ type Server struct {
 	prs     map[string][]domain.PullRequestSummary
 	preview map[string]any
 
-	mu       sync.Mutex
-	rng      *rand.Rand
-	count    map[string]int
-	searches []string
+	mu        sync.Mutex
+	rng       *rand.Rand
+	count     map[string]int
+	searches  []string
+	failMerge map[int]MergeFailure
+}
+
+// MergeFailure is how a PR fails in a merge status query.
+type MergeFailure int
+
+const (
+	// MergeFailsAlone gives the PR's alias null and an error under its path,
+	// as GitHub does for a PR it can't resolve.
+	MergeFailsAlone MergeFailure = iota + 1
+	// MergeFailsQuery fails the whole query, as a timeout does.
+	MergeFailsQuery
+)
+
+// FailMergeStatus makes merge status queries that ask about PR number fail.
+func (s *Server) FailMergeStatus(number int, how MergeFailure) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failMerge == nil {
+		s.failMerge = map[int]MergeFailure{}
+	}
+	s.failMerge[number] = how
 }
 
 func New(opts Options) *Server {
@@ -234,6 +256,7 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	s.hit("graphql " + op)
 	str := func(k string) string { v, _ := req.Variables[k].(string); return v }
 	var data any
+	var errs []any
 	switch op {
 	case "ViewerQuery":
 		data = map[string]any{"viewer": map[string]any{"login": "octocat"}}
@@ -275,6 +298,8 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		}}
 	case "PreviewQuery":
 		data = s.previewFor(str("owner")+"/"+str("name"), int(num(req.Variables["number"])))
+	case "MergeStatusQuery":
+		data, errs = s.mergeStatus(str("owner")+"/"+str("name"), req.Query)
 	case "CommitsQuery":
 		data = map[string]any{"repository": map[string]any{"pullRequest": map[string]any{
 			"commits": map[string]any{"nodes": []any{}},
@@ -282,7 +307,52 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 	default:
 		data = map[string]any{}
 	}
+	if errs != nil {
+		writeJSON(w, map[string]any{"data": data, "errors": errs})
+		return
+	}
 	writeJSON(w, map[string]any{"data": data})
+}
+
+var mergeAlias = regexp.MustCompile(`pr(\d+): pullRequest\(number: (\d+)\)`)
+
+// mergeStatus answers from each PR's MergeStatus, which tests set through
+// EditPRs; a PR without one is CLEAN.
+func (s *Server) mergeStatus(repo, query string) (any, []any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]any{}
+	var errs []any
+	for _, m := range mergeAlias.FindAllStringSubmatch(query, -1) {
+		n, _ := strconv.Atoi(m[2])
+		switch s.failMerge[n] {
+		case MergeFailsQuery:
+			return nil, []any{map[string]any{"message": "Something went wrong while executing your query. This may be the result of a timeout."}}
+		case MergeFailsAlone:
+			out["pr"+m[1]] = nil
+			errs = append(errs, map[string]any{"message": "Could not resolve to a PullRequest with the number of " + m[2] + ".", "path": []any{"repository", "pr" + m[1]}})
+			continue
+		}
+		for _, p := range s.prs[repo] {
+			if p.Number != n {
+				continue
+			}
+			state, mergeable := "CLEAN", "MERGEABLE"
+			if p.MergeStatus != nil {
+				state = p.MergeStatus.State
+				if p.MergeStatus.Mergeable != "" {
+					mergeable = p.MergeStatus.Mergeable
+				}
+			}
+			out["pr"+m[1]] = map[string]any{
+				"number": n, "mergeable": mergeable, "mergeStateStatus": state,
+				"commits": map[string]any{"nodes": []any{
+					map[string]any{"commit": map[string]any{"oid": p.HeadRefOID}},
+				}},
+			}
+		}
+	}
+	return map[string]any{"repository": out}, errs
 }
 
 func num(v any) float64 {
@@ -326,6 +396,10 @@ func prNode(p domain.PullRequestSummary) map[string]any {
 	ci := map[domain.CIStatus]string{
 		domain.CIStatusSuccess: "SUCCESS", domain.CIStatusFailure: "FAILURE", domain.CIStatusPending: "PENDING",
 	}[p.CIStatus]
+	labels := make([]any, len(p.Labels))
+	for i, l := range p.Labels {
+		labels[i] = map[string]any{"name": l.Name, "color": l.Color}
+	}
 	reqs := make([]any, len(p.RequestedReviewers))
 	for i, l := range p.RequestedReviewers {
 		reqs[i] = map[string]any{"requestedReviewer": map[string]any{"__typename": "User", "login": l}}
@@ -337,12 +411,13 @@ func prNode(p domain.PullRequestSummary) map[string]any {
 		"additions": p.Additions, "deletions": p.Deletions, "changedFiles": p.FileCount,
 		"comments":                 map[string]any{"totalCount": p.CommentCount},
 		"reviewThreads":            map[string]any{"totalCount": 0},
-		"labels":                   map[string]any{"totalCount": 0, "nodes": []any{}},
+		"labels":                   map[string]any{"totalCount": len(labels), "nodes": labels},
 		"author":                   map[string]any{"__typename": "User", "login": p.Author},
 		"assignees":                map[string]any{"nodes": []any{}},
 		"reviewRequests":           map[string]any{"nodes": reqs},
 		"latestOpinionatedReviews": map[string]any{"nodes": []any{}},
 		"reviewDecision":           review,
+		"mergeable":                p.Mergeable,
 		"repository":               map[string]any{"nameWithOwner": p.Repo},
 		"statusCheckRollup":        map[string]any{"state": ci},
 		"commits":                  map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"statusCheckRollup": map[string]any{"state": ci}}}}},

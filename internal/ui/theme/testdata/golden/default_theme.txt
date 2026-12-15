@@ -34,6 +34,10 @@ Divider: fg=#30363D bg={} bold=false underline=false faint=false reverse=false p
 Error: #EF4444
 Faint: #4B5563
 FaintTxt: fg=#4B5563 bg={} bold=false underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
+FlagError: fg=#EF4444 bg={} bold=true underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
+FlagMuted: fg=#6B7280 bg={} bold=false underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
+FlagSuccess: fg=#10B981 bg={} bold=false underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
+FlagWarning: fg=#F59E0B bg={} bold=false underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
 Header: fg=#E6EDF3 bg={} bold=true underline=false faint=false reverse=false pad=0,0,0,0 border="","","","" sides=false,false,false,false borderfg={},{},{},{}
 HelpText: #9CA3AF
 Highlight: #262338

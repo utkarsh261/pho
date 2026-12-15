@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -48,6 +49,9 @@ func TestNormalizeDashboardResponse_Fixture(t *testing.T) {
 	}
 	if got := summaries[2]; !got.IsDraft || got.ReviewDecision != domain.ReviewDecisionNone || got.CIStatus != domain.CIStatusFailure {
 		t.Fatalf("unexpected third summary: %+v", got)
+	}
+	if got := []string{summaries[0].Mergeable, summaries[1].Mergeable, summaries[2].Mergeable}; got[0] != "CONFLICTING" || got[1] != "MERGEABLE" || got[2] != "" {
+		t.Fatalf("mergeable = %q", got)
 	}
 }
 
@@ -184,6 +188,12 @@ func TestDashboardQueryShapeByHostProfile(t *testing.T) {
 	top := buildDashboardQuery(githubpkg.GitHubHostProfile{SupportsTopLevelRollup: true, SupportsHeadRefOID: true})
 	if !strings.Contains(top, "statusCheckRollup {") || strings.Contains(top, "commits(last: 1)") {
 		t.Fatalf("expected top-level rollup query, got:\n%s", top)
+	}
+
+	for _, q := range []string{top, buildInvolvingQuery(githubpkg.GitHubHostProfile{}), buildCustomTabQuery(githubpkg.GitHubHostProfile{})} {
+		if !strings.Contains(q, "\n        mergeable\n") {
+			t.Fatalf("list query doesn't select mergeable:\n%s", q)
+		}
 	}
 
 	nested := buildDashboardQuery(githubpkg.GitHubHostProfile{SupportsTopLevelRollup: false, SupportsHeadRefOID: true})
@@ -670,5 +680,76 @@ func TestNormalizePreviewResponse_LabelsKeepTotalCount(t *testing.T) {
 	want := []domain.Label{{Name: "bug", Color: "d73a4a"}, {Name: "area/diff", Color: "0e8a16"}}
 	if len(snapshot.Labels) != len(want) || snapshot.Labels[0] != want[0] || snapshot.Labels[1] != want[1] {
 		t.Errorf("Labels = %v, want %v", snapshot.Labels, want)
+	}
+}
+
+func TestNormalizeMergeStatus(t *testing.T) {
+	raw := `{
+	  "pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": [{"commit": {"oid": "b"}}]}},
+	  "pr3": {"number": 3, "mergeStateStatus": "BLOCKED", "commits": {"nodes": [{"commit": {"oid": "e"}}]}},
+	  "pr4": {"number": 4, "mergeStateStatus": "UNKNOWN", "commits": {"nodes": []}},
+	  "pr5": null
+	}`
+	var data model.MergeStatusData
+	if err := json.Unmarshal([]byte(`{"repository":`+raw+`}`), &data); err != nil {
+		t.Fatal(err)
+	}
+	got := normalizeMergeStatus(data)
+	want := map[int]domain.MergeStatus{
+		1: {HeadOID: "b", State: "CLEAN", Mergeable: "MERGEABLE"},
+		3: {HeadOID: "e", State: "BLOCKED"},
+		4: {State: "UNKNOWN"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestMergeStatusQuery(t *testing.T) {
+	q := buildMergeStatusQuery([]int{7, 12})
+	for _, want := range []string{
+		"query MergeStatusQuery($owner: String!, $name: String!)",
+		"pr7: pullRequest(number: 7) { number mergeable mergeStateStatus commits(last: 1) { nodes { commit { oid } } } }",
+		"pr12: pullRequest(number: 12)",
+	} {
+		if !strings.Contains(q, want) {
+			t.Errorf("query lacks %q:\n%s", want, q)
+		}
+	}
+}
+
+func TestFetchMergeStatusKeepsAnswersBesideAFailingPR(t *testing.T) {
+	cases := map[string]struct {
+		body    string
+		want    []int
+		wantErr bool
+	}{
+		"one PR fails": {`{"data": {"repository": {
+			"pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": [{"commit": {"oid": "a", "statusCheckRollup": null}}]}},
+			"pr2": null}},
+			"errors": [{"message": "Could not resolve to a PullRequest with the number of 2.", "path": ["repository", "pr2"]}]}`, []int{1}, true},
+		"the query fails": {`{"data": null, "errors": [{"message": "Something went wrong while executing your query. This may be the result of a timeout."}]}`, nil, true},
+		"an error outside the aliases": {`{"data": {"repository": {
+			"pr1": {"number": 1, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "commits": {"nodes": []}}}},
+			"errors": [{"message": "rate limited", "path": ["rateLimit"]}]}`, nil, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			rt := roundTripFunc(func(r *http.Request) (*http.Response, error) { return jsonResponse(c.body), nil })
+			client := NewClient([]githubpkg.GitHubHostProfile{{Host: "example.com", GraphQLURL: "http://example.com/graphql", Token: "t"}}, &http.Client{Transport: rt}, nil)
+			repo := testRepo()
+			repo.Host = "example.com"
+			got, err := client.FetchMergeStatus(context.Background(), repo, []int{1, 2})
+			if (err != nil) != c.wantErr {
+				t.Fatalf("err = %v", err)
+			}
+			var nums []int
+			for n := range got {
+				nums = append(nums, n)
+			}
+			if !reflect.DeepEqual(nums, c.want) {
+				t.Fatalf("answered for %v, want %v", nums, c.want)
+			}
+		})
 	}
 }

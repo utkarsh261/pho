@@ -17,6 +17,7 @@ import (
 	achdashboard "github.com/utkarsh261/pho/internal/application/dashboard"
 	"github.com/utkarsh261/pho/internal/customcmd"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	pholog "github.com/utkarsh261/pho/internal/log"
 	"github.com/utkarsh261/pho/internal/release"
 	"github.com/utkarsh261/pho/internal/state"
@@ -61,6 +62,8 @@ type Dependencies struct {
 	NoStackGrouping bool
 	// SearchTabs are the config's custom tabs, shown after the built-ins.
 	SearchTabs []domain.SearchTab
+	// Highlights flag list rows that match a rule; nil shows no badges.
+	Highlights []highlight.Rule
 	// DefaultTab is the tab shown at startup; empty means My PRs.
 	DefaultTab domain.DashboardTab
 	// DiffLimits controls which diff files start collapsed; zero fields use
@@ -184,8 +187,19 @@ type Model struct {
 	stackPicker   stackmap.Picker
 	previewBehind bool // the cursor moved while PR detail hid the preview
 	// stacks indexes the selected repo's stacked PRs.
-	stacks    domain.StackIndex
-	openPages openPRPages
+	stacks     domain.StackIndex
+	highlights []highlight.Rule
+	// Merge status for PRs a highlight rule needs it for, by MergeStatusKey;
+	// the panels share this map.
+	mergeStatus     map[string]domain.MergeStatus
+	mergeInFlight   map[string]bool
+	mergeRetries    map[string]int
+	mergeAlone      map[string]bool // failed a request of its own
+	mergeAskedAt    map[string]time.Time
+	mergeSplits     map[string]*mergeSplit // by the first PR's key of each half
+	mergeStale      bool                   // tab lists changed since the last look
+	mergeRetryDelay time.Duration
+	openPages       openPRPages
 
 	hydratedRepos     map[string]struct{}
 	hydrationInFlight map[string]bool
@@ -278,6 +292,18 @@ func NewModel(deps Dependencies) *Model {
 	if len(deps.SearchTabs) > 0 {
 		m.prList.SetCustomTabs(deps.SearchTabs)
 	}
+	m.highlights = deps.Highlights
+	m.mergeStatus = map[string]domain.MergeStatus{}
+	m.mergeInFlight = map[string]bool{}
+	m.mergeRetries = map[string]int{}
+	m.mergeAlone = map[string]bool{}
+	m.mergeAskedAt = map[string]time.Time{}
+	m.mergeSplits = map[string]*mergeSplit{}
+	m.mergeRetryDelay = mergeStatusRetryDelay
+	m.prList.SetHighlights(deps.Highlights)
+	m.prList.SetMergeStatus(m.mergeStatus)
+	m.preview.SetHighlights(deps.Highlights)
+	m.preview.SetMergeStatus(m.mergeStatus)
 	m.prList.Active = m.state.Dashboard.ActiveTab
 	m.syncStatus()
 	m.syncPaletteStats()
@@ -347,7 +373,20 @@ func (m *Model) Init() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if mc := m.requestMergeStatus(); mc != nil {
+		cmd = tea.Batch(cmd, mc)
+	}
+	return next, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case cmds.MergeStatusLoaded:
+		return m, m.handleMergeStatusLoaded(msg)
+	case mergeStatusRetry:
+		m.markMergeStatusStale()
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.applyWindowSize(msg)
 		// Also forward window size to active detail view.
@@ -1708,6 +1747,8 @@ func (m *Model) newPreviewPanel() *dashboard.PreviewPanelModel {
 	p.SetTheme(m.theme)
 	p.SetRect(m.layout.Current.Preview, m.bodyHeight()-2)
 	p.SetStacks(m.stacks)
+	p.SetHighlights(m.highlights)
+	p.SetMergeStatus(m.mergeStatus)
 	return p
 }
 
@@ -1820,6 +1861,7 @@ func (m *Model) rebuildDashboardTabs() {
 
 	m.prList.Active = m.state.Dashboard.ActiveTab
 	m.restoreSelection(prev, hadPrev)
+	m.markMergeStatusStale()
 }
 
 func (m *Model) recentTabPRs() ([]domain.PullRequestSummary, time.Time) {

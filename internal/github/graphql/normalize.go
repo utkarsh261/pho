@@ -109,6 +109,7 @@ func normalizePullRequestSummary(repo domain.Repository, node model.PullRequestN
 		FileCount:         node.ChangedFiles,
 		Labels:            previewLabels(node.Labels),
 		LabelCount:        node.Labels.TotalCount,
+		Mergeable:         node.Mergeable,
 	}
 
 	summary.RequestedReviewers = requestedReviewers(node.ReviewRequests)
@@ -603,6 +604,21 @@ func normalizeCommitsResponse(resp model.CommitsData) []domain.Commit {
 			AuthorLogin:     login,
 			CommittedAt:     committedAt,
 		})
+	}
+	return out
+}
+
+func normalizeMergeStatus(data model.MergeStatusData) map[int]domain.MergeStatus {
+	out := make(map[int]domain.MergeStatus, len(data.Repository))
+	for _, node := range data.Repository {
+		if node == nil || node.Number == 0 {
+			continue
+		}
+		st := domain.MergeStatus{State: node.MergeStateStatus, Mergeable: node.Mergeable}
+		if commits := node.Commits.Nodes; len(commits) > 0 {
+			st.HeadOID = commits[len(commits)-1].Commit.Oid
+		}
+		out[node.Number] = st
 	}
 	return out
 }

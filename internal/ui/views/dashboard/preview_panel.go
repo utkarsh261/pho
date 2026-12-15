@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/utkarsh261/pho/internal/domain"
+	"github.com/utkarsh261/pho/internal/highlight"
 	"github.com/utkarsh261/pho/internal/ui/components/labels"
 	"github.com/utkarsh261/pho/internal/ui/components/stackmap"
 	"github.com/utkarsh261/pho/internal/ui/markdown"
@@ -34,6 +35,11 @@ type PreviewPanelModel struct {
 	lastKey        string
 	stacks         domain.StackIndex
 	mdRenderer     *markdown.Renderer
+
+	tab   domain.DashboardTab // the list tab the PR was picked from
+	rules []highlight.Rule
+	merge map[string]domain.MergeStatus
+	now   func() time.Time // nil means time.Now
 }
 
 func NewPreviewPanelModel() *PreviewPanelModel {
@@ -75,6 +81,34 @@ func (m *PreviewPanelModel) SetTheme(th *theme.Theme) {
 			m.mdRenderer.SetStyle(th.Markdown)
 		}
 	}
+}
+
+func (m *PreviewPanelModel) SetHighlights(rules []highlight.Rule) {
+	m.rules = rules
+}
+
+func (m *PreviewPanelModel) SetMergeStatus(st map[string]domain.MergeStatus) {
+	m.merge = st
+}
+
+// highlightLines explain each rule the PR matches on the current tab.
+func (m *PreviewPanelModel) highlightLines() []string {
+	if m.summary == nil {
+		return nil
+	}
+	now := time.Now()
+	if m.now != nil {
+		now = m.now()
+	}
+	var out []string
+	for _, h := range highlight.Match(m.rules, m.tab, withMergeStatus(*m.summary, m.merge), now) {
+		if m.theme == nil {
+			out = append(out, fmt.Sprintf("! %s: %s", h.Name, h.Reason))
+			continue
+		}
+		out = append(out, FlagStyle(m.theme, h.Tone).Render("⚑ "+h.Name)+m.theme.MutedTxt.Render(": "+h.Reason))
+	}
+	return out
 }
 
 // SetStacks sets the stacks the preview maps for stacked PRs.
@@ -141,6 +175,7 @@ func (m *PreviewPanelModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		m.selectedRepo = msg.Repo
 		m.selectedNumber = msg.Number
+		m.tab = msg.Tab
 		summary := msg.Summary
 		m.summary = &summary
 
@@ -267,6 +302,7 @@ func (m *PreviewPanelModel) buildLines() []string {
 	if strip := labels.Strip(m.theme, snap.Labels, snap.LabelCount, m.Width); strip != "" {
 		lines = append(lines, strip)
 	}
+	lines = append(lines, m.highlightLines()...)
 
 	// Timestamps — one per line, separated from metadata by a blank line
 	lines = append(lines, "", m.createdLine(snap))
