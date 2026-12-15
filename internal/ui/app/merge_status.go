@@ -56,7 +56,7 @@ scan:
 		for _, pr := range m.state.Dashboard.PRsByTab[tab] {
 			key := domain.MergeStatusKey(pr.Repo, pr.Number)
 			if pr.Repo != repo.FullName || m.mergeInFlight[key] || slices.Contains(numbers, pr.Number) ||
-				m.mergeStatusFresh(key, m.tabFetchedAt(tab), now) || !highlight.NeedsMergeStatus(m.highlights, tab, pr, now) {
+				m.mergeStatusFresh(key, pr, m.tabFetchedAt(tab), now) || !highlight.NeedsMergeStatus(m.highlights, tab, pr, now) {
 				continue
 			}
 			if m.mergeAlone[key] {
@@ -77,7 +77,9 @@ scan:
 		return nil
 	}
 	for _, n := range numbers {
-		m.mergeInFlight[domain.MergeStatusKey(repo.FullName, n)] = true
+		key := domain.MergeStatusKey(repo.FullName, n)
+		m.mergeInFlight[key] = true
+		m.mergeAskedAt[key] = now
 	}
 	m.logDebug("load merge status", "repo", repo.FullName, "prs", numbers)
 	return cmds.LoadMergeStatusCmd(m.deps.Dashboard, repo, numbers)
@@ -95,13 +97,16 @@ func (m *Model) tabFetchedAt(tab domain.DashboardTab) time.Time {
 	return m.currentDashboard.FetchedAt
 }
 
-// mergeStatusFresh doesn't compare heads: a push shows up only in a list
-// fetched after the answer, and a copy from an older snapshot, as Recent
-// keeps, shows the same old head however often GitHub is asked.
-func (m *Model) mergeStatusFresh(key string, listAt, now time.Time) bool {
+// mergeStatusFresh reports whether the answer held for key still holds for
+// pr, a copy from a list fetched at listAt.
+func (m *Model) mergeStatusFresh(key string, pr domain.PullRequestSummary, listAt, now time.Time) bool {
 	st, ok := m.mergeStatus[key]
 	switch {
 	case !ok:
+		return false
+	case st.HeadOID != "" && pr.HeadRefOID != "" && st.HeadOID != pr.HeadRefOID && listAt.After(m.mergeAskedAt[key]):
+		// A push the question predates. A copy from before the question, as
+		// Recent keeps, shows an old head that asking again won't change.
 		return false
 	case st.State == "UNKNOWN" && m.mergeRetries[key] < mergeStatusRetries:
 		return now.Sub(st.FetchedAt) < m.mergeRetryDelay

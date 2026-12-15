@@ -477,3 +477,83 @@ func TestMergeStatusListFetchedBeforeAnswer(t *testing.T) {
 		t.Fatalf("not asked again for a list newer than the answer: %v", e.dash.mergeStatusCalls)
 	}
 }
+
+// Every way a copy of a PR and the answer held for it can relate. Asked at
+// t0, answered at t0+5s, now t0+30s.
+func TestMergeStatusFreshCases(t *testing.T) {
+	t0 := fixedNow()
+	asked, answered, now := t0, t0.Add(5*time.Second), t0.Add(30*time.Second)
+	cases := []struct {
+		name   string
+		head   string // the copy's head; the answer is for "h1"
+		listAt time.Time
+		state  string
+		fresh  bool
+	}{
+		{"same head, list from before the question", "h1", t0.Add(-time.Minute), "CLEAN", true},
+		{"same head, list fetched while asking", "h1", t0.Add(2 * time.Second), "CLEAN", true},
+		{"same head, list fetched after the answer", "h1", t0.Add(10 * time.Second), "CLEAN", false},
+		{"older snapshot at another head", "h0", t0.Add(-time.Minute), "CLEAN", true},
+		{"push landing while asking", "h2", t0.Add(2 * time.Second), "CLEAN", false},
+		{"push after the answer", "h2", t0.Add(10 * time.Second), "CLEAN", false},
+		{"failed answer, no head", "h1", t0.Add(2 * time.Second), "", true},
+		{"unknown, retry due", "h1", t0.Add(-time.Minute), "UNKNOWN", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m := newTestModel(nil, nil)
+			key := "acme/alpha#1"
+			head := "h1"
+			if c.state == "" {
+				head = ""
+			}
+			m.mergeStatus[key] = domain.MergeStatus{HeadOID: head, State: c.state, FetchedAt: answered}
+			m.mergeAskedAt[key] = asked
+			pr := readyish("acme/alpha", 1)
+			pr.HeadRefOID = c.head
+			if got := m.mergeStatusFresh(key, pr, c.listAt, now); got != c.fresh {
+				t.Errorf("fresh = %v, want %v", got, c.fresh)
+			}
+		})
+	}
+	m := newTestModel(nil, nil)
+	m.mergeStatus["k"] = domain.MergeStatus{HeadOID: "h1", State: "CLEAN", FetchedAt: answered}
+	if m.mergeStatusFresh("k", readyish("acme/alpha", 1), t0, answered.Add(mergeStatusTTL+time.Second)) {
+		t.Error("fresh past the TTL")
+	}
+}
+
+// The author pushes while a question is out: the answer that lands is for
+// the old head, so the new head is asked about.
+func TestMergeStatusPushWhileAsking(t *testing.T) {
+	p := readyish("acme/alpha", 1)
+	e := newMergeEnv(t, highlight.Defaults(), map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head1"}}, p)
+
+	// A refetched list sends a question, held back here.
+	*e.now = e.now.Add(time.Minute)
+	snap := dashboardSnapshot(e.repo, p)
+	snap.FetchedAt = *e.now
+	_, held := e.m.Update(cmdsDashboardLoaded(e.repo.FullName, snap, false, nil))
+	if held == nil {
+		t.Fatal("no question for the newer list")
+	}
+	// The push shows in the next list before the answer lands.
+	*e.now = e.now.Add(2 * time.Second)
+	pushed := p
+	pushed.HeadRefOID = "head2"
+	snap = dashboardSnapshot(e.repo, pushed)
+	snap.FetchedAt = *e.now
+	e.send(cmdsDashboardLoaded(e.repo.FullName, snap, false, nil))
+	answers := flattenCmd(held) // the answer, for head1
+	e.dash.mergeStatus = map[int]domain.MergeStatus{1: {State: "CLEAN", HeadOID: "head2"}}
+	*e.now = e.now.Add(3 * time.Second)
+	for _, msg := range answers {
+		e.send(msg)
+	}
+	if n := len(e.dash.mergeStatusCalls); n != 3 {
+		t.Fatalf("calls = %v, want the new head asked about", e.dash.mergeStatusCalls)
+	}
+	if row := e.row(1); !strings.Contains(row, "ready") {
+		t.Errorf("not ready at the new head: %q", row)
+	}
+}

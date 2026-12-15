@@ -194,7 +194,8 @@ type Model struct {
 	mergeStatus     map[string]domain.MergeStatus
 	mergeInFlight   map[string]bool
 	mergeRetries    map[string]int
-	mergeAlone      map[string]bool        // failed a request of its own
+	mergeAlone      map[string]bool // failed a request of its own
+	mergeAskedAt    map[string]time.Time
 	mergeSplits     map[string]*mergeSplit // by the first PR's key of each half
 	mergeStale      bool                   // tab lists changed since the last look
 	mergeRetryDelay time.Duration
@@ -296,6 +297,7 @@ func NewModel(deps Dependencies) *Model {
 	m.mergeInFlight = map[string]bool{}
 	m.mergeRetries = map[string]int{}
 	m.mergeAlone = map[string]bool{}
+	m.mergeAskedAt = map[string]time.Time{}
 	m.mergeSplits = map[string]*mergeSplit{}
 	m.mergeRetryDelay = mergeStatusRetryDelay
 	m.prList.SetHighlights(deps.Highlights)
