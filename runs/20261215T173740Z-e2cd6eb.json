@@ -1,0 +1,771 @@
+{
+  "benchmarks": {
+    "Build/100prs": {
+      "B/op": 126728,
+      "allocs/op": 889,
+      "ns/op": 101186
+    },
+    "Build/2000prs": {
+      "B/op": 2645602,
+      "allocs/op": 24795,
+      "ns/op": 5006312.5
+    },
+    "Build/500prs": {
+      "B/op": 645914,
+      "allocs/op": 5903,
+      "ns/op": 671303
+    },
+    "Build/synth-100k": {
+      "B/op": 18119304,
+      "allocs/op": 101065,
+      "ns/op": 36321016
+    },
+    "Build/ts64457": {
+      "B/op": 3649328,
+      "allocs/op": 10672,
+      "ns/op": 7051406
+    },
+    "Cache/Get/diff-50k": {
+      "B/op": 29992376,
+      "allocs/op": 226185,
+      "ns/op": 100611574
+    },
+    "Cache/Get/small": {
+      "B/op": 1672,
+      "allocs/op": 56,
+      "ns/op": 24385.5
+    },
+    "Cache/Put/diff-50k": {
+      "B/op": 12857161,
+      "allocs/op": 285.5,
+      "ns/op": 39863159.5
+    },
+    "Cache/Put/small": {
+      "B/op": 920,
+      "allocs/op": 18,
+      "ns/op": 60134
+    },
+    "Classify/2000prs": {
+      "B/op": 457488,
+      "allocs/op": 20,
+      "ns/op": 305597
+    },
+    "Classify/500prs": {
+      "B/op": 170768,
+      "allocs/op": 17,
+      "ns/op": 66910.5
+    },
+    "CommentLines/100comments": {
+      "B/op": 168695656,
+      "allocs/op": 2869246.5,
+      "ns/op": 6312853652.5
+    },
+    "CommentLines/30comments": {
+      "B/op": 50715356,
+      "allocs/op": 849204,
+      "ns/op": 1876724814.5
+    },
+    "FetchPRFiles/k8s142410": {
+      "B/op": 1281968,
+      "MB/s": 101.55,
+      "allocs/op": 273,
+      "ns/op": 1895201
+    },
+    "FetchPRFiles/ts64457": {
+      "B/op": 4462999,
+      "MB/s": 93.93,
+      "allocs/op": 589,
+      "ns/op": 6964048
+    },
+    "FrameDashboard/repos-40-prs-2000": {
+      "B/frame": 433.1,
+      "B/op": 25743658,
+      "allocs/op": 480838,
+      "max-µs": 3853.5,
+      "ns/op": 166195180.5,
+      "p50-µs": 2481.5,
+      "p95-µs": 3664.5,
+      "p99-µs": 3750.5,
+      "slowframes/op": 0
+    },
+    "FrameDashboard/repos-5-prs-100": {
+      "B/frame": 64.74,
+      "B/op": 23689534.5,
+      "allocs/op": 411881.5,
+      "max-µs": 3595,
+      "ns/op": 154530555,
+      "p50-µs": 2311.5,
+      "p95-µs": 3200,
+      "p99-µs": 3386,
+      "slowframes/op": 0
+    },
+    "FramePalette/prs-1000": {
+      "B/frame": 1926,
+      "B/op": 9783605,
+      "allocs/op": 141729,
+      "max-µs": 5339.5,
+      "ns/op": 50070577.5,
+      "p50-µs": 3408,
+      "p95-µs": 4758.5,
+      "p99-µs": 5339.5,
+      "slowframes/op": 0
+    },
+    "FramePalette/prs-20000": {
+      "B/frame": 1962,
+      "B/op": 64483332,
+      "allocs/op": 687317.5,
+      "max-µs": 44416.5,
+      "ns/op": 210386772,
+      "p50-µs": 12692.5,
+      "p95-µs": 39529.5,
+      "p99-µs": 44416.5,
+      "slowframes/op": 4
+    },
+    "FrameResize": {
+      "B/frame": 8155,
+      "B/op": 8389099.5,
+      "allocs/op": 133631.5,
+      "max-µs": 3664,
+      "ns/op": 42236537,
+      "p50-µs": 1314.5,
+      "p95-µs": 2241.5,
+      "p99-µs": 3143,
+      "slowframes/op": 0
+    },
+    "FrameScroll/synth-200k": {
+      "B/frame": 5380,
+      "B/op": 113131184,
+      "allocs/op": 1257793.5,
+      "max-µs": 9795,
+      "ns/op": 533362960.5,
+      "p50-µs": 2018,
+      "p95-µs": 3490,
+      "p99-µs": 7056.5,
+      "slowframes/op": 0
+    },
+    "FrameScroll/ts64457": {
+      "B/frame": 2428,
+      "B/op": 117359736,
+      "allocs/op": 1283906,
+      "max-µs": 3773.5,
+      "ns/op": 465557229,
+      "p50-µs": 1781.5,
+      "p95-µs": 3039.5,
+      "p99-µs": 3436,
+      "slowframes/op": 0
+    },
+    "FrameSearchTyping": {
+      "B/frame": 6203,
+      "B/op": 446397012,
+      "allocs/op": 3013620.5,
+      "max-µs": 59707,
+      "ns/op": 641050117.5,
+      "p50-µs": 4578.5,
+      "p95-µs": 27238,
+      "p99-µs": 59707,
+      "slowframes/op": 8
+    },
+    "FrameTabHop/comments-30": {
+      "B/frame": 6800,
+      "B/op": 11245054.5,
+      "allocs/op": 121007,
+      "max-µs": 58490,
+      "ns/op": 30713773,
+      "p50-µs": 1873.5,
+      "p95-µs": 23282.5,
+      "p99-µs": 58490,
+      "slowframes/op": 1
+    },
+    "FrameTabHop/comments-300": {
+      "B/frame": 6800,
+      "B/op": 234596640,
+      "allocs/op": 5027515.5,
+      "max-µs": 646329.5,
+      "ns/op": 653615153,
+      "p50-µs": 2815,
+      "p95-µs": 646329.5,
+      "p99-µs": 646329.5,
+      "slowframes/op": 1
+    },
+    "FrameThemePreview": {
+      "B/frame": 1198,
+      "B/op": 4336982,
+      "allocs/op": 65442,
+      "max-µs": 3888,
+      "ns/op": 25091228.5,
+      "p50-µs": 2568.5,
+      "p95-µs": 3556,
+      "p99-µs": 3743.5,
+      "slowframes/op": 0
+    },
+    "Generate/synth-100k": {
+      "B/op": 7200074,
+      "allocs/op": 200002,
+      "ns/op": 7793560.5
+    },
+    "Generate/ts64457": {
+      "B/op": 1371745,
+      "allocs/op": 38104,
+      "ns/op": 1325980.5
+    },
+    "Group/100prs": {
+      "B/op": 58070,
+      "allocs/op": 253,
+      "ns/op": 38904
+    },
+    "Group/2000prs": {
+      "B/op": 1060269.5,
+      "allocs/op": 8629,
+      "ns/op": 1321304
+    },
+    "Group/500prs": {
+      "B/op": 259671.5,
+      "allocs/op": 2021,
+      "ns/op": 240699
+    },
+    "IntraLineChanges/synth-100k": {
+      "B/op": 5542400,
+      "allocs/op": 14400,
+      "ns/op": 10170707.5
+    },
+    "IntraLineChanges/ts64457": {
+      "B/op": 12488,
+      "allocs/op": 97,
+      "ns/op": 52192
+    },
+    "JSONStore/Get/diff-50k": {
+      "B/op": 16883776,
+      "allocs/op": 226133,
+      "ns/op": 86126644
+    },
+    "JSONStore/Get/small": {
+      "B/op": 248,
+      "allocs/op": 6,
+      "ns/op": 853.15
+    },
+    "JSONStore/Put/diff-50k": {
+      "B/op": 7400776.5,
+      "allocs/op": 227,
+      "ns/op": 16578311
+    },
+    "JSONStore/Put/small": {
+      "B/op": 328,
+      "allocs/op": 3,
+      "ns/op": 492.65
+    },
+    "LargeDiffLoad/big-100k": {
+      "B/op": 300392096,
+      "MB/s": 7.42,
+      "allocs/op": 1421375,
+      "anchor-ms": 6.1025,
+      "diffloaded-ms": 31.700000000000003,
+      "firstview-ms": 1.9595,
+      "heap-MB": 0.4608,
+      "marshal-ms": 163.7,
+      "ns/op": 775514720,
+      "parse-ms": 12.969999999999999,
+      "sqlite-ms": 245.85,
+      "unmarshal-ms": 313.9
+    },
+    "LargeDiffLoad/big-200k": {
+      "B/op": 595153940,
+      "MB/s": 7.585,
+      "allocs/op": 2837192.5,
+      "anchor-ms": 9.498000000000001,
+      "diffloaded-ms": 60.995000000000005,
+      "firstview-ms": 1.9555,
+      "heap-MB": -1.232,
+      "marshal-ms": 273,
+      "ns/op": 1518847028.5,
+      "parse-ms": 35.25,
+      "sqlite-ms": 489.15,
+      "unmarshal-ms": 673.8
+    },
+    "LargeDiffLoad/big-20k": {
+      "B/op": 60758224,
+      "MB/s": 9.21,
+      "allocs/op": 288931,
+      "anchor-ms": 0.90885,
+      "diffloaded-ms": 8.6395,
+      "firstview-ms": 1.842,
+      "heap-MB": 0.26285000000000003,
+      "marshal-ms": 15.485,
+      "ns/op": 124871837,
+      "parse-ms": 2.73,
+      "sqlite-ms": 31.825000000000003,
+      "unmarshal-ms": 63.370000000000005
+    },
+    "LargeDiffLoad/small-100k": {
+      "B/op": 322398808,
+      "MB/s": 5.345,
+      "allocs/op": 1694605,
+      "anchor-ms": 15.629999999999999,
+      "diffloaded-ms": 38.97,
+      "firstview-ms": 2.013,
+      "heap-MB": 7.025,
+      "marshal-ms": 155.65,
+      "ns/op": 816181476.5,
+      "parse-ms": 16.055,
+      "sqlite-ms": 246.5,
+      "unmarshal-ms": 343.6
+    },
+    "LargeDiffLoad/small-10k": {
+      "B/op": 35769782,
+      "MB/s": 7.2,
+      "allocs/op": 174742.5,
+      "anchor-ms": 0.4863,
+      "diffloaded-ms": 4.832,
+      "firstview-ms": 1.811,
+      "heap-MB": -0.7859,
+      "marshal-ms": 6.2135,
+      "ns/op": 60513112,
+      "parse-ms": 1.6055000000000001,
+      "sqlite-ms": 13.16,
+      "unmarshal-ms": 32.515
+    },
+    "LargeDiffLoad/small-50k": {
+      "B/op": 130593984,
+      "MB/s": 6.220000000000001,
+      "allocs/op": 850052,
+      "anchor-ms": 2.5625,
+      "diffloaded-ms": 20.97,
+      "firstview-ms": 1.9569999999999999,
+      "heap-MB": 4.61,
+      "marshal-ms": 39.165000000000006,
+      "ns/op": 350506846,
+      "parse-ms": 8.495,
+      "sqlite-ms": 98.38,
+      "unmarshal-ms": 178.6
+    },
+    "LargeDiffLoad/ts64457": {
+      "B/op": 66145650,
+      "MB/s": 7.375,
+      "allocs/op": 272474,
+      "anchor-ms": 1.00415,
+      "diffloaded-ms": 8.400500000000001,
+      "firstview-ms": 1.8965,
+      "heap-MB": 1.367,
+      "marshal-ms": 14.75,
+      "ns/op": 123699843,
+      "parse-ms": 2.556,
+      "sqlite-ms": 33.644999999999996,
+      "unmarshal-ms": 61.58
+    },
+    "Launch/dashboard-40-repos/fast/cold": {
+      "B/op": 5482640,
+      "allocs/op": 57143.5,
+      "cache-KB": 201,
+      "ns/op": 71795520,
+      "requests": 5,
+      "ttff-ms": 4.3469999999999995,
+      "ttu-ms": 71.77000000000001
+    },
+    "Launch/dashboard-40-repos/fast/warm": {
+      "B/op": 4529140,
+      "allocs/op": 52245,
+      "cache-KB": 201,
+      "ns/op": 51714535.5,
+      "requests": 2,
+      "ttff-ms": 0.8725,
+      "ttu-ms": 51.695
+    },
+    "Launch/dashboard-40-repos/ghes-vpn/cold": {
+      "B/op": 5459076,
+      "allocs/op": 57142,
+      "cache-KB": 172.8,
+      "ns/op": 287967142,
+      "requests": 4,
+      "ttff-ms": 4.0235,
+      "ttu-ms": 287.95
+    },
+    "Launch/dashboard-40-repos/ghes-vpn/warm": {
+      "B/op": 4886824,
+      "allocs/op": 54901,
+      "cache-KB": 201,
+      "ns/op": 284675335,
+      "requests": 3,
+      "ttff-ms": 0.8454999999999999,
+      "ttu-ms": 284.55
+    },
+    "Launch/dashboard-40-repos/local/cold": {
+      "B/op": 6399212,
+      "allocs/op": 74009,
+      "cache-KB": 201,
+      "ns/op": 38220042.5,
+      "requests": 5,
+      "ttff-ms": 4.198,
+      "ttu-ms": 38.175
+    },
+    "Launch/dashboard-40-repos/local/warm": {
+      "B/op": 3848336,
+      "allocs/op": 44123,
+      "cache-KB": 201,
+      "ns/op": 18620052,
+      "requests": 2,
+      "ttff-ms": 0.9055,
+      "ttu-ms": 18.37
+    },
+    "Launch/dashboard-5-repos/fast/cold": {
+      "B/op": 3734156,
+      "allocs/op": 43129,
+      "cache-KB": 184.9,
+      "ns/op": 71186090.5,
+      "requests": 5,
+      "ttff-ms": 4.1739999999999995,
+      "ttu-ms": 71.155
+    },
+    "Launch/dashboard-5-repos/fast/warm": {
+      "B/op": 3675340,
+      "allocs/op": 44435.5,
+      "cache-KB": 184.9,
+      "ns/op": 51757926.5,
+      "requests": 2,
+      "ttff-ms": 0.926,
+      "ttu-ms": 51.735
+    },
+    "Launch/dashboard-5-repos/ghes-vpn/cold": {
+      "B/op": 3833752,
+      "allocs/op": 42559.5,
+      "cache-KB": 160.8,
+      "ns/op": 287017307,
+      "requests": 4,
+      "ttff-ms": 3.448,
+      "ttu-ms": 287
+    },
+    "Launch/dashboard-5-repos/ghes-vpn/warm": {
+      "B/op": 3690764,
+      "allocs/op": 44436.5,
+      "cache-KB": 197,
+      "ns/op": 284564083.5,
+      "requests": 2,
+      "ttff-ms": 0.875,
+      "ttu-ms": 284.55
+    },
+    "Launch/dashboard-5-repos/local/cold": {
+      "B/op": 3939440,
+      "allocs/op": 44051,
+      "cache-KB": 184.9,
+      "ns/op": 21107638,
+      "requests": 5,
+      "ttff-ms": 3.895,
+      "ttu-ms": 21.009999999999998
+    },
+    "Launch/dashboard-5-repos/local/warm": {
+      "B/op": 3479652,
+      "allocs/op": 43390,
+      "cache-KB": 184.9,
+      "ns/op": 18351499.5,
+      "requests": 2,
+      "ttff-ms": 0.9395,
+      "ttu-ms": 18.055
+    },
+    "Launch/pr-small/fast/cold": {
+      "B/op": 4789880,
+      "allocs/op": 35315.5,
+      "cache-KB": 265.4,
+      "ns/op": 53963263,
+      "requests": 6,
+      "ttff-ms": 3.222,
+      "ttu-ms": 53.945
+    },
+    "Launch/pr-small/fast/warm": {
+      "B/op": 6056224,
+      "allocs/op": 44519,
+      "cache-KB": 313.6,
+      "ns/op": 51707706,
+      "requests": 4,
+      "ttff-ms": 0.913,
+      "ttu-ms": 51.68
+    },
+    "Launch/pr-small/ghes-vpn/cold": {
+      "B/op": 6125044,
+      "allocs/op": 43070,
+      "cache-KB": 265.4,
+      "ns/op": 270602367.5,
+      "requests": 6,
+      "ttff-ms": 3.21,
+      "ttu-ms": 270.6
+    },
+    "Launch/pr-small/ghes-vpn/warm": {
+      "B/op": 7535208,
+      "allocs/op": 53988,
+      "cache-KB": 313.6,
+      "ns/op": 217880194,
+      "requests": 4,
+      "ttff-ms": 0.8445,
+      "ttu-ms": 217.85000000000002
+    },
+    "Launch/pr-small/local/cold": {
+      "B/op": 7118848,
+      "allocs/op": 51773,
+      "cache-KB": 261.3,
+      "ns/op": 36855017.5,
+      "requests": 6,
+      "ttff-ms": 3.365,
+      "ttu-ms": 36.834999999999994
+    },
+    "Launch/pr-small/local/warm": {
+      "B/op": 4843048,
+      "allocs/op": 38751,
+      "cache-KB": 309.6,
+      "ns/op": 18736528.5,
+      "requests": 4,
+      "ttff-ms": 0.8414999999999999,
+      "ttu-ms": 18.634999999999998
+    },
+    "Launch/pr-ts64457/fast/cold": {
+      "B/op": 30847164,
+      "allocs/op": 142467,
+      "cache-KB": 9757,
+      "ns/op": 87066368.5,
+      "requests": 6,
+      "ttff-ms": 3.034,
+      "ttu-ms": 87.005
+    },
+    "Launch/pr-ts64457/fast/warm": {
+      "B/op": 46629500,
+      "allocs/op": 240924,
+      "cache-KB": 9757,
+      "ns/op": 84809613,
+      "requests": 4,
+      "ttff-ms": 0.9175,
+      "ttu-ms": 84.755
+    },
+    "Launch/pr-ts64457/ghes-vpn/cold": {
+      "B/op": 31380408,
+      "allocs/op": 140830.5,
+      "cache-KB": 9757,
+      "ns/op": 286666121.5,
+      "requests": 6,
+      "ttff-ms": 3.2195,
+      "ttu-ms": 286.6
+    },
+    "Launch/pr-ts64457/ghes-vpn/warm": {
+      "B/op": 64444748,
+      "allocs/op": 313377.5,
+      "cache-KB": 9743,
+      "ns/op": 251236437.5,
+      "requests": 4,
+      "ttff-ms": 0.804,
+      "ttu-ms": 251.2
+    },
+    "Launch/pr-ts64457/local/cold": {
+      "B/op": 51799432,
+      "allocs/op": 204966,
+      "cache-KB": 9757,
+      "ns/op": 61800891,
+      "requests": 6,
+      "ttff-ms": 3.221,
+      "ttu-ms": 61.72
+    },
+    "Launch/pr-ts64457/local/warm": {
+      "B/op": 41185316,
+      "allocs/op": 147436.5,
+      "cache-KB": 9757,
+      "ns/op": 51715943,
+      "requests": 4,
+      "ttff-ms": 0.8939999999999999,
+      "ttu-ms": 51.655
+    },
+    "NormalizeDashboard/decode": {
+      "B/op": 6824,
+      "allocs/op": 81,
+      "ns/op": 53377
+    },
+    "NormalizeDashboard/normalize": {
+      "B/op": 1392,
+      "allocs/op": 4,
+      "ns/op": 1197.5
+    },
+    "NormalizePreview/decode": {
+      "B/op": 5367,
+      "allocs/op": 69,
+      "ns/op": 37479.5
+    },
+    "NormalizePreview/normalize": {
+      "B/op": 672,
+      "allocs/op": 3,
+      "ns/op": 681.5999999999999
+    },
+    "Parse/edgecases": {
+      "B/op": 16088,
+      "MB/s": 136.495,
+      "allocs/op": 116,
+      "ns/op": 10815
+    },
+    "Parse/small-50k": {
+      "B/op": 12686072.5,
+      "MB/s": 227.89999999999998,
+      "allocs/op": 89029,
+      "ns/op": 8746801
+    },
+    "Parse/synth-100k": {
+      "B/op": 19847193,
+      "MB/s": 376.475,
+      "allocs/op": 120832,
+      "ns/op": 15279635.5
+    },
+    "Parse/synth-200k": {
+      "B/op": 39677113,
+      "MB/s": 314.885,
+      "allocs/op": 241635,
+      "ns/op": 36537769.5
+    },
+    "Parse/synth-20k": {
+      "B/op": 3988184,
+      "MB/s": 437.69,
+      "allocs/op": 24186,
+      "ns/op": 2628352.5
+    },
+    "Parse/ts64457": {
+      "B/op": 4763697,
+      "MB/s": 395.28,
+      "allocs/op": 21274,
+      "ns/op": 2308521
+    },
+    "Render/cached/w120": {
+      "B/op": 0,
+      "allocs/op": 0,
+      "ns/op": 277.9
+    },
+    "Render/cached/w60": {
+      "B/op": 0,
+      "allocs/op": 0,
+      "ns/op": 277.85
+    },
+    "Render/varying/w120": {
+      "B/op": 2233703.5,
+      "allocs/op": 64650,
+      "ns/op": 6760274
+    },
+    "Render/varying/w60": {
+      "B/op": 1876570,
+      "allocs/op": 46673.5,
+      "ns/op": 5521953.5
+    },
+    "RenderLargeDiffViewport": {
+      "B/op": 230695.5,
+      "allocs/op": 4222,
+      "ns/op": 8092180
+    },
+    "Search/synth-100k/computeNewValue": {
+      "B/op": 4934256,
+      "allocs/op": 25,
+      "ns/op": 9102122
+    },
+    "Search/synth-100k/e": {
+      "B/op": 102115936,
+      "allocs/op": 37,
+      "ns/op": 60393601
+    },
+    "Search/ts64457/computeNewValue": {
+      "B/op": 16,
+      "allocs/op": 1,
+      "ns/op": 1096313.5
+    },
+    "Search/ts64457/e": {
+      "B/op": 10234464,
+      "allocs/op": 27,
+      "ns/op": 4617960
+    },
+    "SearchPRs/1000prs/q1": {
+      "B/op": 680923,
+      "allocs/op": 4016,
+      "ns/op": 1408699
+    },
+    "SearchPRs/1000prs/q12": {
+      "B/op": 131720,
+      "allocs/op": 4008,
+      "ns/op": 549060.5
+    },
+    "SearchPRs/1000prs/q4": {
+      "B/op": 203592,
+      "allocs/op": 4013,
+      "ns/op": 659218.5
+    },
+    "SearchPRs/20000prs/q1": {
+      "B/op": 16305496,
+      "allocs/op": 80026,
+      "ns/op": 52109263
+    },
+    "SearchPRs/20000prs/q12": {
+      "B/op": 2610440,
+      "allocs/op": 80012,
+      "ns/op": 12195597
+    },
+    "SearchPRs/20000prs/q4": {
+      "B/op": 4743693.5,
+      "allocs/op": 80020,
+      "ns/op": 17822126.5
+    },
+    "SearchPRs/5000prs/q1": {
+      "B/op": 4128650.5,
+      "allocs/op": 20021,
+      "ns/op": 11950256.5
+    },
+    "SearchPRs/5000prs/q12": {
+      "B/op": 655752,
+      "allocs/op": 20010,
+      "ns/op": 3077280.5
+    },
+    "SearchPRs/5000prs/q4": {
+      "B/op": 1102924,
+      "allocs/op": 20016,
+      "ns/op": 4044501
+    },
+    "SearchRepos/200repos/q1": {
+      "B/op": 34392,
+      "allocs/op": 5,
+      "ns/op": 54723.5
+    },
+    "SearchRepos/200repos/q11": {
+      "B/op": 34392,
+      "allocs/op": 5,
+      "ns/op": 44512.5
+    },
+    "SearchRepos/200repos/q6": {
+      "B/op": 34392,
+      "allocs/op": 5,
+      "ns/op": 46919.5
+    },
+    "StaleWhileRevalidate/l1-hit-fresh": {
+      "B/op": 4584,
+      "allocs/op": 21,
+      "ns/op": 23195
+    },
+    "StaleWhileRevalidate/l2-hit-promote": {
+      "B/op": 5337,
+      "allocs/op": 24,
+      "ns/op": 26924.5
+    },
+    "StaleWhileRevalidate/miss": {
+      "B/op": 256,
+      "allocs/op": 6,
+      "ns/op": 417.65
+    },
+    "ViewPaint/catppuccin-mocha": {
+      "B/op": 395143.5,
+      "allocs/op": 4000.5,
+      "ns/op": 1272445.5
+    },
+    "ViewPaint/catppuccin-mocha/unpainted": {
+      "B/op": 342294,
+      "allocs/op": 3918,
+      "ns/op": 1196381.5
+    },
+    "ViewPaint/pho-default": {
+      "B/op": 340803,
+      "allocs/op": 3918,
+      "ns/op": 1200510.5
+    }
+  },
+  "health": {
+    "HEAP open-close-50": "samples-MB=[20.7 20.0 20.7 20.8 20.1] growth-MB=-0.6",
+    "SCALING comments-render": "slope=0.81 sizes=[10 20 40 80] times=[10.04462ms 15.141637ms 28.866063ms 52.846994ms]",
+    "SCALING dashboard-load": "slope=0.63 sizes=[250 500 1000 2000] times=[3.066382ms 3.108971ms 4.743997ms 11.331019ms]",
+    "SCALING palette-match": "slope=1.00 sizes=[2500 5000 10000 20000] times=[653.257µs 1.233899ms 2.580186ms 5.13243ms]",
+    "SCALING parse": "slope=1.07 sizes=[25000 50000 100000 200000] times=[3.360349ms 6.372543ms 12.587202ms 32.04406ms]",
+    "SCALING stack-build": "slope=1.02 sizes=[250 500 1000 2000] times=[314.195µs 586.592µs 1.080052ms 2.7218ms]",
+    "SOAK keys=20000": "p99-per-1k=[17.314ms 16.988ms 17.089ms 16.952ms 16.942ms 17.303ms 16.981ms 16.899ms 17.343ms 17.275ms 17.17ms 17.087ms 17.196ms 17.149ms 17.203ms 17.295ms 17.074ms 17.241ms 17.047ms 16.917ms 16.855ms] drift=0.97x"
+  }
+}
